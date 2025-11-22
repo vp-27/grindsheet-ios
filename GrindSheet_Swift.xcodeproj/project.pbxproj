@@ -6,6 +6,15 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		8FAD244B2ED16E0100A6A945 /* Auth in Frameworks */ = {isa = PBXBuildFile; productRef = 8FAD244A2ED16E0100A6A945 /* Auth */; };
+		8FAD244D2ED16E0100A6A945 /* Functions in Frameworks */ = {isa = PBXBuildFile; productRef = 8FAD244C2ED16E0100A6A945 /* Functions */; };
+		8FAD244F2ED16E0100A6A945 /* PostgREST in Frameworks */ = {isa = PBXBuildFile; productRef = 8FAD244E2ED16E0100A6A945 /* PostgREST */; };
+		8FAD24512ED16E0100A6A945 /* Realtime in Frameworks */ = {isa = PBXBuildFile; productRef = 8FAD24502ED16E0100A6A945 /* Realtime */; };
+		8FAD24532ED16E0100A6A945 /* Storage in Frameworks */ = {isa = PBXBuildFile; productRef = 8FAD24522ED16E0100A6A945 /* Storage */; };
+		8FAD246E2ED170F300A6A945 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 8FAD246D2ED170F300A6A945 /* Supabase */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		8FAD23852ED1684A00A6A945 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -52,6 +61,12 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8FAD244F2ED16E0100A6A945 /* PostgREST in Frameworks */,
+				8FAD244D2ED16E0100A6A945 /* Functions in Frameworks */,
+				8FAD246E2ED170F300A6A945 /* Supabase in Frameworks */,
+				8FAD244B2ED16E0100A6A945 /* Auth in Frameworks */,
+				8FAD24532ED16E0100A6A945 /* Storage in Frameworks */,
+				8FAD24512ED16E0100A6A945 /* Realtime in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -78,6 +93,7 @@
 				8FAD23792ED1684900A6A945 /* GrindSheet_Swift */,
 				8FAD23872ED1684A00A6A945 /* GrindSheet_SwiftTests */,
 				8FAD23912ED1684A00A6A945 /* GrindSheet_SwiftUITests */,
+				8FAD24542ED1706300A6A945 /* Frameworks */,
 				8FAD23782ED1684900A6A945 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -90,6 +106,13 @@
 				8FAD238E2ED1684A00A6A945 /* GrindSheet_SwiftUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		8FAD24542ED1706300A6A945 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -112,6 +135,12 @@
 			);
 			name = GrindSheet_Swift;
 			packageProductDependencies = (
+				8FAD244A2ED16E0100A6A945 /* Auth */,
+				8FAD244C2ED16E0100A6A945 /* Functions */,
+				8FAD244E2ED16E0100A6A945 /* PostgREST */,
+				8FAD24502ED16E0100A6A945 /* Realtime */,
+				8FAD24522ED16E0100A6A945 /* Storage */,
+				8FAD246D2ED170F300A6A945 /* Supabase */,
 			);
 			productName = GrindSheet_Swift;
 			productReference = 8FAD23772ED1684900A6A945 /* GrindSheet_Swift.app */;
@@ -195,6 +224,9 @@
 			);
 			mainGroup = 8FAD236E2ED1684900A6A945;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				8FAD24492ED16E0100A6A945 /* XCRemoteSwiftPackageReference "supabase-swift" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 8FAD23782ED1684900A6A945 /* Products */;
 			projectDirPath = "";
@@ -405,6 +437,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -437,6 +470,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -578,6 +612,50 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		8FAD24492ED16E0100A6A945 /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/supabase/supabase-swift";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.5.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		8FAD244A2ED16E0100A6A945 /* Auth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 8FAD24492ED16E0100A6A945 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Auth;
+		};
+		8FAD244C2ED16E0100A6A945 /* Functions */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 8FAD24492ED16E0100A6A945 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Functions;
+		};
+		8FAD244E2ED16E0100A6A945 /* PostgREST */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 8FAD24492ED16E0100A6A945 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = PostgREST;
+		};
+		8FAD24502ED16E0100A6A945 /* Realtime */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 8FAD24492ED16E0100A6A945 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Realtime;
+		};
+		8FAD24522ED16E0100A6A945 /* Storage */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 8FAD24492ED16E0100A6A945 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Storage;
+		};
+		8FAD246D2ED170F300A6A945 /* Supabase */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 8FAD24492ED16E0100A6A945 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Supabase;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 8FAD236F2ED1684900A6A945 /* Project object */;
 }

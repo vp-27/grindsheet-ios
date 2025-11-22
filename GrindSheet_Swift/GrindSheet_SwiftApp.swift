@@ -9,9 +9,19 @@ import SwiftUI
 
 @main
 struct GrindSheet_SwiftApp: App {
+    @StateObject private var authViewModel = AuthViewModel()
+    @StateObject private var appViewModel = AppViewModel()
+    
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            if authViewModel.isAuthenticated {
+                MainTabView()
+                    .environmentObject(authViewModel)
+                    .environmentObject(appViewModel)
+            } else {
+                LoginView()
+                    .environmentObject(authViewModel)
+            }
         }
     }
 }
