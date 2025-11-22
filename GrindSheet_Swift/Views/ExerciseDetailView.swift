@@ -11,6 +11,8 @@ struct ExerciseDetailView: View {
     @State private var note = ""
     @State private var showSuccess = false
     
+    @State private var timeframe: AppViewModel.Timeframe = .twoWeeks
+    
     var filteredExercises: [Exercise] {
         guard let category = selectedCategory else { return [] }
         return appViewModel.exercises.filter { $0.categoryId == category.id }
@@ -37,7 +39,28 @@ struct ExerciseDetailView: View {
                     }
                 }
                 
-                if selectedExercise != nil {
+                if let exercise = selectedExercise {
+                    Section(header: Text("Progress")) {
+                        VStack(alignment: .leading) {
+                            Picker("Timeframe", selection: $timeframe) {
+                                ForEach(AppViewModel.Timeframe.allCases, id: \.self) { tf in
+                                    Text(tf.rawValue).tag(tf)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .padding(.bottom, 5)
+                            
+                            let data = appViewModel.getExerciseProgressChartData(exerciseId: exercise.id, timeframe: timeframe)
+                            ProgressChart(
+                                data: data,
+                                yAxisLabel: "Weight (lbs)",
+                                isPercentage: false
+                            )
+                            .frame(height: 200)
+                        }
+                        .padding(.vertical)
+                    }
+                    
                     Section(header: Text("Log Details")) {
                         HStack {
                             TextField("Weight", text: $weight)

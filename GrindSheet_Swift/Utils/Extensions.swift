@@ -25,4 +25,12 @@ extension Color {
             opacity: Double(a) / 255
         )
     }
+    
+    static let chartColors: [Color] = [
+        .blue, .green, .orange, .red, .purple, .pink, .yellow, .teal, .indigo, .mint
+    ]
+    
+    static func color(for index: Int) -> Color {
+        return chartColors[index % chartColors.count]
+    }
 }
