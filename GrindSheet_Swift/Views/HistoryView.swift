@@ -72,7 +72,7 @@ struct HistoryView: View {
     func getCategoryColor(for exerciseId: UUID) -> Color {
         guard let exercise = appViewModel.exercises.first(where: { $0.id == exerciseId }),
               let categoryIndex = appViewModel.categories.firstIndex(where: { $0.id == exercise.categoryId }) else {
-            return .brandTeal
+            return .primary
         }
         return Color.categoryColor(for: categoryIndex)
     }
@@ -153,7 +153,7 @@ struct HistoryView: View {
         } label: {
             Image(systemName: "arrow.up.arrow.down")
                 .font(.system(size: 16, weight: .medium))
-                .foregroundColor(.brandTeal)
+                .foregroundColor(.primary)
         }
     }
     
@@ -200,7 +200,7 @@ struct HistoryView: View {
                         CategoryFilterChip(
                             title: "All",
                             isSelected: selectedCategory == nil,
-                            color: .brandTeal,
+                            color: .primary,
                             action: { 
                                 withAnimation(.spring(response: 0.3)) {
                                     selectedCategory = nil 
@@ -254,7 +254,7 @@ struct HistoryView: View {
                             } label: {
                                 Label("Edit", systemImage: "pencil")
                             }
-                            .tint(.brandTeal)
+                            .tint(color)
                         }
                         .contentShape(Rectangle())
                         .onTapGesture {
@@ -290,50 +290,43 @@ struct HistoryLogRow: View {
     let exercise: Exercise?
     
     var body: some View {
-        HStack(spacing: 14) {
-            // Category indicator
-            RoundedRectangle(cornerRadius: 2)
-                .fill(categoryColor)
-                .frame(width: 4)
-            
-            VStack(alignment: .leading, spacing: 6) {
-                // Exercise name and weight
-                HStack {
-                    Text(exerciseName)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.primary)
-                    
-                    Spacer()
-                    
-                    HStack(spacing: 4) {
-                        Text(log.weight.formatted())
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
-                            .foregroundColor(categoryColor)
-                        Text("lbs")
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                    }
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            // Exercise name row
+            HStack {
+                Text(exerciseName)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(categoryColor)
+                
+                Spacer()
                 
                 // Time
                 Text(log.timestamp.formattedTime())
                     .font(.system(size: 13))
                     .foregroundColor(.secondary)
-                
-                // Note (full display, not truncated)
-                if let note = log.note, !note.isEmpty {
-                    Text(note)
-                        .font(.system(size: 14))
-                        .foregroundColor(.secondary)
-                        .padding(.top, 4)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color(UIColor.tertiarySystemFill))
-                        )
-                }
+            }
+            
+            // Weight row
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(log.weight.formatted())
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .foregroundColor(.primary)
+                Text("lbs")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+            
+            // Note (full display, not truncated)
+            if let note = log.note, !note.isEmpty {
+                Text(note)
+                    .font(.system(size: 14))
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color(UIColor.tertiarySystemFill))
+                    )
             }
         }
         .padding(.vertical, 8)

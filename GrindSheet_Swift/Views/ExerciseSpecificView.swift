@@ -22,7 +22,7 @@ struct ExerciseSpecificView: View {
     
     // Get category color
     private var categoryColor: Color {
-        guard let category = category else { return .brandTeal }
+        guard let category = category else { return .primary }
         let index = appViewModel.categories.firstIndex(where: { $0.id == category.id }) ?? 0
         return Color.categoryColor(for: index)
     }
@@ -376,52 +376,43 @@ struct ExerciseDetailLogRow: View {
     let categoryColor: Color
     
     var body: some View {
-        HStack(spacing: 14) {
-            // Category indicator
-            RoundedRectangle(cornerRadius: 2)
-                .fill(categoryColor)
-                .frame(width: 4)
-            
-            VStack(alignment: .leading, spacing: 6) {
-                // Weight and time row
-                HStack {
-                    HStack(spacing: 4) {
-                        Text(log.weight.formatted())
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
-                            .foregroundColor(categoryColor)
-                        Text("lbs")
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                    }
-                    
-                    Spacer()
-                    
-                    // Date and time
-                    Text(log.timestamp, format: .dateTime.month(.abbreviated).day())
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondary)
-                    Text("•")
-                        .foregroundColor(.secondary.opacity(0.5))
-                    Text(log.timestamp, format: .dateTime.hour().minute())
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondary)
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            // Date/time row
+            HStack {
+                Text(log.timestamp, format: .dateTime.month(.abbreviated).day())
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(categoryColor)
                 
-                // Note (full display, not truncated)
-                if let note = log.note, !note.isEmpty {
-                    Text(note)
-                        .font(.system(size: 14))
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 4)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color(UIColor.tertiarySystemFill))
-                        )
-                }
+                Spacer()
+                
+                Text(log.timestamp, format: .dateTime.hour().minute())
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
+            }
+            
+            // Weight row
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(log.weight.formatted())
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .foregroundColor(.primary)
+                Text("lbs")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+            
+            // Note (full display, not truncated)
+            if let note = log.note, !note.isEmpty {
+                Text(note)
+                    .font(.system(size: 14))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color(UIColor.tertiarySystemFill))
+                    )
             }
         }
         .padding(14)
