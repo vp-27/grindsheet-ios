@@ -101,16 +101,38 @@ struct DashboardView: View {
         }
     }
     
-    // Overall progress percentage
-    var overallPercentGain: Double? {
-        let chartData = appViewModel.getOverallProgressChartData(timeframe: timeframe)
-        guard let lastPoint = chartData.last,
-              let categoryValues = lastPoint.categoryValues else { return nil }
-        
-        let values = categoryValues.values
-        guard !values.isEmpty else { return nil }
-        
-        return values.reduce(0, +) / Double(values.count)
+    // Chart percentage gain - works for both overall progress and category-specific views
+    var chartPercentGain: Double? {
+        if selectedCategoryId == nil {
+            // Overall progress: average the percentage gains across categories
+            let chartData = appViewModel.getOverallProgressChartData(timeframe: timeframe)
+            guard let lastPoint = chartData.last,
+                  let categoryValues = lastPoint.categoryValues else { return nil }
+            
+            let values = categoryValues.values
+            guard !values.isEmpty else { return nil }
+            
+            return values.reduce(0, +) / Double(values.count)
+        } else {
+            // Category-specific: calculate average percentage gain from start to end
+            let chartData = appViewModel.getCategoryProgressChartData(categoryId: selectedCategoryId!, timeframe: timeframe)
+            guard chartData.count >= 2,
+                  let firstPoint = chartData.first?.categoryValues,
+                  let lastPoint = chartData.last?.categoryValues else { return nil }
+            
+            var totalGain = 0.0
+            var validExercises = 0
+            
+            for (exerciseName, endWeight) in lastPoint {
+                if let startWeight = firstPoint[exerciseName], startWeight > 0 {
+                    let percentGain = ((endWeight - startWeight) / startWeight) * 100
+                    totalGain += percentGain
+                    validExercises += 1
+                }
+            }
+            
+            return validExercises > 0 ? totalGain / Double(validExercises) : nil
+        }
     }
     
     var body: some View {
@@ -179,7 +201,7 @@ struct DashboardView: View {
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundColor(.primary)
                     
-                    if let gain = overallPercentGain, selectedCategoryId == nil {
+                    if let gain = chartPercentGain {
                         Text(gain.signedPercentage)
                             .font(.system(size: 28, weight: .bold, design: .rounded))
                             .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
@@ -197,9 +219,21 @@ struct DashboardView: View {
                 appViewModel.getOverallProgressChartData(timeframe: timeframe) :
                 appViewModel.getCategoryProgressChartData(categoryId: selectedCategoryId!, timeframe: timeframe)
             
-            let categoryColors = Dictionary(uniqueKeysWithValues:
-                appViewModel.categories.enumerated().map { ($0.element.name, Color.categoryColor(for: $0.offset)) }
-            )
+            // Colors: for overall progress, use category colors; for category-specific, use exercise colors
+            let chartColors: [String: Color] = {
+                if selectedCategoryId == nil {
+                    // Overall progress: one line per category
+                    return Dictionary(uniqueKeysWithValues:
+                        appViewModel.categories.enumerated().map { ($0.element.name, Color.categoryColor(for: $0.offset)) }
+                    )
+                } else {
+                    // Category-specific: one line per exercise in the category
+                    let categoryExercises = appViewModel.exercises.filter { $0.categoryId == selectedCategoryId }
+                    return Dictionary(uniqueKeysWithValues:
+                        categoryExercises.enumerated().map { ($0.element.name, Color.exerciseColor(for: $0.offset)) }
+                    )
+                }
+            }()
             
             if chartData.isEmpty {
                 EmptyStateView(
@@ -214,7 +248,7 @@ struct DashboardView: View {
                         data: chartData,
                         yAxisLabel: selectedCategoryId == nil ? "Gain %" : "Weight (lbs)",
                         isPercentage: selectedCategoryId == nil,
-                        categoryColors: categoryColors
+                        categoryColors: chartColors
                     )
                     .frame(height: 240)
                 }

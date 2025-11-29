@@ -72,6 +72,25 @@ extension Color {
         }
     }
     
+    // MARK: - Exercise Colors (for multi-line category charts)
+    // A separate color palette for exercises within a category
+    static let exerciseColors: [Color] = [
+        Color(hex: "34C759"), // Green
+        Color(hex: "5AC8FA"), // Light Blue
+        Color(hex: "FF9500"), // Orange
+        Color(hex: "FF2D55"), // Pink
+        Color(hex: "AF52DE"), // Purple
+        Color(hex: "00C7BE"), // Cyan
+        Color(hex: "FF6B35"), // Coral
+        Color(hex: "4ECDC4"), // Teal
+        Color(hex: "FFD93D"), // Yellow
+        Color(hex: "6C5CE7"), // Indigo
+    ]
+    
+    static func exerciseColor(for index: Int) -> Color {
+        return exerciseColors[index % exerciseColors.count]
+    }
+    
     // Legacy support
     static let chartColors: [Color] = categoryColors
     

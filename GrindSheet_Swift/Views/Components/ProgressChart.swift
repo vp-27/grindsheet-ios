@@ -1,6 +1,14 @@
 import SwiftUI
 import Charts
 
+// Helper struct for multi-line chart data points
+struct MultiLineDataPoint: Identifiable {
+    let id = UUID()
+    let date: Date
+    let value: Double
+    let series: String
+}
+
 struct ProgressChart: View {
     let data: [ProgressChartDataPoint]
     let title: String?
@@ -30,22 +38,51 @@ struct ProgressChart: View {
         self.categoryColors = categoryColors
     }
     
-    private var maxValue: Double {
-        data.compactMap { point in
+    // Check if this is multi-line data
+    private var isMultiLine: Bool {
+        data.first?.categoryValues != nil
+    }
+    
+    // Flatten categoryValues into individual data points for multi-line charts
+    private var multiLineData: [MultiLineDataPoint] {
+        var points: [MultiLineDataPoint] = []
+        for point in data {
             if let categoryValues = point.categoryValues {
-                return categoryValues.values.max()
+                for (series, value) in categoryValues {
+                    points.append(MultiLineDataPoint(
+                        date: point.date,
+                        value: value,
+                        series: series
+                    ))
+                }
             }
-            return isPercentage ? point.percentGain : point.weight
-        }.max() ?? 100
+        }
+        return points
+    }
+    
+    // Get all unique series names
+    private var allSeries: [String] {
+        var series = Set<String>()
+        for point in data {
+            if let categoryValues = point.categoryValues {
+                series.formUnion(categoryValues.keys)
+            }
+        }
+        return series.sorted()
+    }
+    
+    private var maxValue: Double {
+        if isMultiLine {
+            return multiLineData.map { $0.value }.max() ?? 100
+        }
+        return data.compactMap { isPercentage ? $0.percentGain : $0.weight }.max() ?? 100
     }
     
     private var minValue: Double {
-        data.compactMap { point in
-            if let categoryValues = point.categoryValues {
-                return categoryValues.values.min()
-            }
-            return isPercentage ? point.percentGain : point.weight
-        }.min() ?? 0
+        if isMultiLine {
+            return multiLineData.map { $0.value }.min() ?? 0
+        }
+        return data.compactMap { isPercentage ? $0.percentGain : $0.weight }.min() ?? 0
     }
     
     var body: some View {
@@ -59,8 +96,8 @@ struct ProgressChart: View {
                     
                     Spacer()
                     
-                    if !data.isEmpty {
-                        // Show trend indicator
+                    if !data.isEmpty && !isMultiLine {
+                        // Show trend indicator only for single-line charts
                         if let trend = calculateTrend() {
                             HStack(spacing: 4) {
                                 Image(systemName: trend >= 0 ? "arrow.up.right" : "arrow.down.right")
@@ -106,110 +143,196 @@ struct ProgressChart: View {
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 200)
+            } else if isMultiLine {
+                // Multi-line chart using series
+                multiLineChart
             } else {
-                Chart {
-                    ForEach(data) { point in
-                        if let categoryValues = point.categoryValues {
-                            // Multi-line chart with category colors
-                            ForEach(categoryValues.sorted(by: { $0.key < $1.key }), id: \.key) { category, value in
-                                LineMark(
-                                    x: .value("Date", point.date),
-                                    y: .value("Value", value)
-                                )
-                                .foregroundStyle(categoryColors[category] ?? accentColor)
-                                .interpolationMethod(.catmullRom)
-                                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                                
-                                PointMark(
-                                    x: .value("Date", point.date),
-                                    y: .value("Value", value)
-                                )
-                                .foregroundStyle(categoryColors[category] ?? accentColor)
-                                .symbolSize(40)
-                            }
-                        } else {
-                            // Single-line chart with gradient
-                            let yValue = isPercentage ? (point.percentGain ?? 0) : (point.weight ?? 0)
-                            
-                            if showGradient {
-                                AreaMark(
-                                    x: .value("Date", point.date),
-                                    y: .value("Value", yValue)
-                                )
-                                .foregroundStyle(
-                                    LinearGradient(
-                                        colors: [accentColor.opacity(0.3), accentColor.opacity(0.05)],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                )
-                                .interpolationMethod(.catmullRom)
-                            }
-                            
-                            LineMark(
-                                x: .value("Date", point.date),
-                                y: .value("Value", yValue)
-                            )
-                            .foregroundStyle(accentColor)
-                            .interpolationMethod(.catmullRom)
-                            .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                            
-                            PointMark(
-                                x: .value("Date", point.date),
-                                y: .value("Value", yValue)
-                            )
-                            .foregroundStyle(accentColor)
-                            .symbolSize(50)
-                        }
-                    }
-                }
-                .chartYScale(domain: (minValue * 0.9)...(maxValue * 1.1))
-                .chartYAxis {
-                    AxisMarks(position: .leading) { value in
-                        AxisGridLine()
-                            .foregroundStyle(Color.gray.opacity(0.2))
-                        AxisValueLabel()
-                            .foregroundStyle(Color.secondary)
-                            .font(.caption)
-                    }
-                }
-                .chartXAxis {
-                    AxisMarks(values: .automatic(desiredCount: 5)) { value in
-                        AxisGridLine()
-                            .foregroundStyle(Color.gray.opacity(0.1))
-                        if let date = value.as(Date.self) {
-                            AxisValueLabel {
-                                Text(date, format: .dateTime.month(.abbreviated).day())
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                    }
-                }
-                .frame(height: 220)
-                
-                // Legend for multi-category charts
-                if !categoryColors.isEmpty && data.first?.categoryValues != nil {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 16) {
-                            ForEach(categoryColors.sorted(by: { $0.key < $1.key }), id: \.key) { category, color in
-                                HStack(spacing: 6) {
-                                    Circle()
-                                        .fill(color)
-                                        .frame(width: 8, height: 8)
-                                    Text(category)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                            }
-                        }
-                    }
-                    .padding(.top, 8)
-                }
+                // Single-line chart
+                singleLineChart
             }
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 4)
+    }
+    
+    // MARK: - Multi-Line Chart
+    private var multiLineChart: some View {
+        VStack(spacing: 8) {
+            Chart {
+                ForEach(allSeries, id: \.self) { series in
+                    let seriesData = multiLineData.filter { $0.series == series }.sorted { $0.date < $1.date }
+                    let seriesColor = categoryColors[series] ?? accentColor
+                    
+                    ForEach(seriesData) { point in
+                        LineMark(
+                            x: .value("Date", point.date),
+                            y: .value("Value", point.value),
+                            series: .value("Series", series)
+                        )
+                        .foregroundStyle(seriesColor)
+                        .interpolationMethod(.catmullRom)
+                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    }
+                    
+                    // Add end point marker for each series
+                    if let lastPoint = seriesData.last {
+                        PointMark(
+                            x: .value("Date", lastPoint.date),
+                            y: .value("Value", lastPoint.value)
+                        )
+                        .foregroundStyle(seriesColor)
+                        .symbolSize(30)
+                    }
+                }
+            }
+            .chartYScale(domain: calculateYDomain())
+            .chartYAxis {
+                AxisMarks(position: .leading) { value in
+                    AxisGridLine()
+                        .foregroundStyle(Color.gray.opacity(0.2))
+                    AxisValueLabel {
+                        if let val = value.as(Double.self) {
+                            if isPercentage {
+                                Text("\(val, specifier: "%.0f")%")
+                                    .font(.caption)
+                                    .foregroundStyle(Color.secondary)
+                            } else {
+                                Text("\(val, specifier: "%.0f")")
+                                    .font(.caption)
+                                    .foregroundStyle(Color.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 5)) { value in
+                    AxisGridLine()
+                        .foregroundStyle(Color.gray.opacity(0.1))
+                    if let date = value.as(Date.self) {
+                        AxisValueLabel {
+                            Text(date, format: .dateTime.month(.abbreviated).day())
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+            }
+            .chartLegend(.hidden) // We'll use custom legend
+            .frame(height: 220)
+            
+            // Custom Legend
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(allSeries, id: \.self) { series in
+                        if let color = categoryColors[series] {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(color)
+                                    .frame(width: 8, height: 8)
+                                Text(series)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    // MARK: - Single-Line Chart
+    private var singleLineChart: some View {
+        Chart {
+            ForEach(Array(data.enumerated()), id: \.element.id) { index, point in
+                let yValue = isPercentage ? (point.percentGain ?? 0) : (point.weight ?? 0)
+                
+                if showGradient {
+                    AreaMark(
+                        x: .value("Date", point.date),
+                        y: .value("Value", yValue)
+                    )
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [accentColor.opacity(0.3), accentColor.opacity(0.05)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .interpolationMethod(.catmullRom)
+                }
+                
+                LineMark(
+                    x: .value("Date", point.date),
+                    y: .value("Value", yValue)
+                )
+                .foregroundStyle(accentColor)
+                .interpolationMethod(.catmullRom)
+                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                
+                // Only show point at the last data point
+                if index == data.count - 1 {
+                    PointMark(
+                        x: .value("Date", point.date),
+                        y: .value("Value", yValue)
+                    )
+                    .foregroundStyle(accentColor)
+                    .symbolSize(50)
+                }
+            }
+        }
+        .chartYScale(domain: calculateYDomain())
+        .chartYAxis {
+            AxisMarks(position: .leading) { value in
+                AxisGridLine()
+                    .foregroundStyle(Color.gray.opacity(0.2))
+                AxisValueLabel {
+                    if let val = value.as(Double.self) {
+                        if isPercentage {
+                            Text("\(val, specifier: "%.0f")%")
+                                .font(.caption)
+                                .foregroundStyle(Color.secondary)
+                        } else {
+                            Text("\(val, specifier: "%.0f")")
+                                .font(.caption)
+                                .foregroundStyle(Color.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        .chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: 5)) { value in
+                AxisGridLine()
+                    .foregroundStyle(Color.gray.opacity(0.1))
+                if let date = value.as(Date.self) {
+                    AxisValueLabel {
+                        Text(date, format: .dateTime.month(.abbreviated).day())
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+        }
+        .frame(height: 220)
+    }
+    
+    // MARK: - Helpers
+    private func calculateYDomain() -> ClosedRange<Double> {
+        let min = minValue
+        let max = maxValue
+        
+        // Add some padding
+        let range = max - min
+        let padding = range * 0.1
+        
+        // Handle edge cases
+        if range == 0 {
+            return (min - 10)...(max + 10)
+        }
+        
+        return (min - padding)...(max + padding)
     }
     
     private func calculateTrend() -> Double? {

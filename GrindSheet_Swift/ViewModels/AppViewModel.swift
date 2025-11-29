@@ -193,16 +193,19 @@ class AppViewModel: ObservableObject {
         let categoryExercises = exercises.filter { $0.categoryId == categoryId }
         if categoryExercises.isEmpty { return [] }
         
-        let logs = exerciseLogs
+        let allLogs = exerciseLogs
             .filter { log in categoryExercises.contains(where: { $0.id == log.exerciseId }) }
             .sorted { $0.timestamp < $1.timestamp }
         
-        if logs.isEmpty { return [] }
+        if allLogs.isEmpty { return [] }
         
         let cutoffDate = getCutoffDate(for: timeframe)
-        let filteredLogs = timeframe == .all ? logs : logs.filter { $0.timestamp >= cutoffDate }
+        let filteredLogs = timeframe == .all ? allLogs : allLogs.filter { $0.timestamp >= cutoffDate }
         
-        // Group by date (ignoring time)
+        // Get exercise names for all exercises in category
+        let exerciseNames = categoryExercises.map { $0.name }
+        
+        // Group by date (ignoring time) - track max weight per exercise per date
         var logsByDate: [Date: [String: Double]] = [:]
         
         for log in filteredLogs {
@@ -218,10 +221,45 @@ class AppViewModel: ObservableObject {
             logsByDate[date]?[exerciseName] = max(currentMax, log.weight)
         }
         
-        // Convert to sorted array
-        let sortedDates = logsByDate.keys.sorted()
+        // If timeframe has a cutoff and there's data before it, backfill from last log before cutoff
+        if timeframe != .all {
+            for exercise in categoryExercises {
+                let exerciseName = exercise.name
+                let exerciseLogs = allLogs.filter { $0.exerciseId == exercise.id }
+                
+                // Find last log before cutoff
+                if let lastBeforeCutoff = exerciseLogs.last(where: { $0.timestamp < cutoffDate }) {
+                    let syntheticDate = Calendar.current.startOfDay(for: cutoffDate)
+                    if logsByDate[syntheticDate] == nil {
+                        logsByDate[syntheticDate] = [:]
+                    }
+                    // Only add if no value exists for this exercise on this date
+                    if logsByDate[syntheticDate]?[exerciseName] == nil {
+                        logsByDate[syntheticDate]?[exerciseName] = lastBeforeCutoff.weight
+                    }
+                }
+            }
+        }
         
-        // Forward fill logic could be added here if needed, but for now let's return raw points
+        // Convert to sorted array
+        var sortedDates = logsByDate.keys.sorted()
+        
+        // Forward fill: for each date, carry forward missing exercise values from previous date
+        for i in 1..<sortedDates.count {
+            let currentDate = sortedDates[i]
+            let previousDate = sortedDates[i - 1]
+            
+            for exerciseName in exerciseNames {
+                // If current date has no value but previous date has a value, forward fill
+                if logsByDate[currentDate]?[exerciseName] == nil,
+                   let previousValue = logsByDate[previousDate]?[exerciseName] {
+                    if logsByDate[currentDate] == nil {
+                        logsByDate[currentDate] = [:]
+                    }
+                    logsByDate[currentDate]?[exerciseName] = previousValue
+                }
+            }
+        }
         
         return sortedDates.map { date in
             ProgressChartDataPoint(
@@ -234,50 +272,80 @@ class AppViewModel: ObservableObject {
     }
     
     func getOverallProgressChartData(timeframe: Timeframe) -> [ProgressChartDataPoint] {
+        if exerciseLogs.isEmpty { return [] }
+        
         let cutoffDate = getCutoffDate(for: timeframe)
-        let filteredLogs = timeframe == .all ? exerciseLogs : exerciseLogs.filter { $0.timestamp >= cutoffDate }
+        let sortedLogs = exerciseLogs.sorted { $0.timestamp < $1.timestamp }
         
-        if filteredLogs.isEmpty { return [] }
-        
-        // 1. Establish starting weights for each exercise (first log ever, or first in timeframe?)
-        // PWA uses first log EVER for baseline, unless window is specific.
-        // Let's use first log in filtered set for simplicity of "gain over this period"
-        
+        // 1. Establish starting weights for each exercise (first log EVER for consistent baseline)
         var exerciseStartWeights: [UUID: Double] = [:]
-        for log in filteredLogs.sorted(by: { $0.timestamp < $1.timestamp }) {
+        for log in sortedLogs {
             if exerciseStartWeights[log.exerciseId] == nil {
                 exerciseStartWeights[log.exerciseId] = log.weight
             }
         }
         
-        // 2. Group logs by date
-        var logsByDate: [Date: [UUID: Double]] = [:] // Date -> [ExerciseID: PercentGain]
+        // 2. Group logs by date and calculate per-exercise percentage gains per category
+        var logsByDate: [Date: [String: [UUID: Double]]] = [:] // Date -> [CategoryName: [ExerciseID: PercentGain]]
         
-        for log in filteredLogs.sorted(by: { $0.timestamp < $1.timestamp }) {
-            let date = Calendar.current.startOfDay(for: log.timestamp)
-            if logsByDate[date] == nil { logsByDate[date] = [:] }
+        for log in sortedLogs {
+            guard let exercise = exercises.first(where: { $0.id == log.exerciseId }),
+                  let category = categories.first(where: { $0.id == exercise.categoryId }) else { continue }
             
-            if let startWeight = exerciseStartWeights[log.exerciseId], startWeight > 0 {
-                let percentGain = ((log.weight - startWeight) / startWeight) * 100
-                logsByDate[date]?[log.exerciseId] = percentGain
+            let date = Calendar.current.startOfDay(for: log.timestamp)
+            let categoryName = category.name
+            
+            // Calculate percentage gain from start weight
+            guard let startWeight = exerciseStartWeights[log.exerciseId] else { continue }
+            var percentGain: Double = 0
+            if startWeight > 0 {
+                percentGain = ((log.weight - startWeight) / startWeight) * 100
+            } else if startWeight == 0 && log.weight > 0 {
+                // Transition from bodyweight to weighted: use weight * 10 as gain
+                percentGain = log.weight * 10
+            }
+            
+            if logsByDate[date] == nil {
+                logsByDate[date] = [:]
+            }
+            if logsByDate[date]?[categoryName] == nil {
+                logsByDate[date]?[categoryName] = [:]
+            }
+            
+            // Track the percentage gain per exercise (take latest/max per day)
+            if let existing = logsByDate[date]?[categoryName]?[log.exerciseId] {
+                logsByDate[date]?[categoryName]?[log.exerciseId] = max(existing, percentGain)
+            } else {
+                logsByDate[date]?[categoryName]?[log.exerciseId] = percentGain
             }
         }
         
-        // 3. Aggregate per category
+        // 3. Convert to result: average percentage gains per category
         let sortedDates = logsByDate.keys.sorted()
         var result: [ProgressChartDataPoint] = []
         
+        // Track last known values for forward fill
+        var lastCategoryValues: [String: Double] = [:]
+        
         for date in sortedDates {
-            guard let dayGains = logsByDate[date] else { continue }
+            guard let dayData = logsByDate[date] else { continue }
             var categoryGains: [String: Double] = [:]
             
             for category in categories {
-                let categoryExerciseIds = exercises.filter { $0.categoryId == category.id }.map { $0.id }
-                let gains = dayGains.filter { categoryExerciseIds.contains($0.key) }.map { $0.value }
+                let categoryName = category.name
+                if let exerciseGains = dayData[categoryName] {
+                    // Average all exercise percentage gains for this category on this day
+                    let gains = Array(exerciseGains.values)
+                    if !gains.isEmpty {
+                        let avgGain = gains.reduce(0, +) / Double(gains.count)
+                        categoryGains[categoryName] = round(avgGain * 100) / 100 // Round to 2 decimal places
+                        lastCategoryValues[categoryName] = categoryGains[categoryName]
+                    }
+                }
                 
-                if !gains.isEmpty {
-                    let avgGain = gains.reduce(0, +) / Double(gains.count)
-                    categoryGains[category.name] = avgGain
+                // Forward fill: if no data for this category today but had previous value, carry it forward
+                if categoryGains[categoryName] == nil, let lastValue = lastCategoryValues[categoryName] {
+                    categoryGains[categoryName] = lastValue
                 }
             }
             
@@ -288,6 +356,29 @@ class AppViewModel: ObservableObject {
                     percentGain: nil,
                     categoryValues: categoryGains
                 ))
+            }
+        }
+        
+        // 4. Filter by timeframe if needed
+        if timeframe != .all {
+            result = result.filter { $0.date >= cutoffDate }
+            
+            // Re-baseline: subtract first point's values to show relative gains from window start
+            if let firstPoint = result.first, let firstValues = firstPoint.categoryValues {
+                result = result.map { point in
+                    guard let values = point.categoryValues else { return point }
+                    var adjustedValues: [String: Double] = [:]
+                    for (category, value) in values {
+                        let baseline = firstValues[category] ?? 0
+                        adjustedValues[category] = value - baseline
+                    }
+                    return ProgressChartDataPoint(
+                        date: point.date,
+                        weight: nil,
+                        percentGain: nil,
+                        categoryValues: adjustedValues
+                    )
+                }
             }
         }
         
