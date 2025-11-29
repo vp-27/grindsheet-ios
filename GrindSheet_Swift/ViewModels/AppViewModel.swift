@@ -62,6 +62,15 @@ class AppViewModel: ObservableObject {
         }
     }
     
+    func addExercise(name: String, categoryId: UUID, description: String?) async {
+        do {
+            try await dataService.addExercise(name: name, categoryId: categoryId, description: description)
+            await fetchData() // Refresh exercises
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+    
     func getExerciseName(id: UUID) -> String {
         return exercises.first(where: { $0.id == id })?.name ?? "Unknown Exercise"
     }

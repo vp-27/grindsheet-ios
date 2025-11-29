@@ -70,4 +70,23 @@ class DataService {
             .eq("id", value: id)
             .execute()
     }
+    
+    func addExercise(name: String, categoryId: UUID, description: String?) async throws {
+        struct InsertExercise: Encodable {
+            let name: String
+            let category_id: UUID
+            let description: String?
+        }
+        
+        let insertData = InsertExercise(
+            name: name,
+            category_id: categoryId,
+            description: description
+        )
+        
+        try await client
+            .from("exercises")
+            .insert(insertData)
+            .execute()
+    }
 }

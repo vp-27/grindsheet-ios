@@ -378,34 +378,17 @@ struct EmptyStateView: View {
     }
 }
 
-// MARK: - Segmented Timeframe Picker
+// MARK: - Segmented Timeframe Picker (iOS 26 Style)
 struct TimeframePicker: View {
     @Binding var selection: AppViewModel.Timeframe
     
     var body: some View {
-        HStack(spacing: 4) {
+        Picker("Timeframe", selection: $selection) {
             ForEach(AppViewModel.Timeframe.allCases, id: \.self) { timeframe in
-                Button(action: {
-                    withAnimation(.spring(response: 0.3)) {
-                        selection = timeframe
-                    }
-                }) {
-                    Text(timeframe.rawValue)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(selection == timeframe ? .white : .secondary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(
-                            Capsule()
-                                .fill(selection == timeframe ? Color.brandTeal : Color.clear)
-                        )
-                }
-                .buttonStyle(.plain)
+                Text(timeframe.rawValue).tag(timeframe)
             }
         }
-        .padding(4)
-        .background(Color(UIColor.tertiarySystemBackground))
-        .clipShape(Capsule())
+        .pickerStyle(.segmented)
     }
 }
 
