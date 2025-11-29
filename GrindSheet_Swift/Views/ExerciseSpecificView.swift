@@ -221,6 +221,7 @@ struct ExerciseSpecificView: View {
                 }
                 .frame(height: 200)
                 .padding(.vertical, 16)
+                .padding(.trailing, 16)
             }
         }
     }

@@ -180,7 +180,8 @@ struct ProgressChart: View {
             }
         }
         .padding(.vertical, 12)
-        .padding(.horizontal, 4)
+        .padding(.leading, 4)
+        .padding(.trailing, 16)
     }
     
     // MARK: - Single-Line Chart
