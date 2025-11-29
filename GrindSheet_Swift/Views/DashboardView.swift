@@ -192,6 +192,7 @@ struct DashboardView: View {
                 Spacer()
                 
                 TimeframePicker(selection: $timeframe)
+                    .frame(width: 140)
             }
         }
         .padding(.horizontal, 20)
