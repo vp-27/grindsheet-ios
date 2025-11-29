@@ -1,5 +1,6 @@
 import SwiftUI
 
+// MARK: - Color Extensions
 extension Color {
     init(hex: String) {
         let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
@@ -26,11 +27,157 @@ extension Color {
         )
     }
     
-    static let chartColors: [Color] = [
-        .blue, .green, .orange, .red, .purple, .pink, .yellow, .teal, .indigo, .mint
+    // MARK: - Brand Colors
+    static let brandTeal = Color(hex: "00ddc4")
+    static let brandTealDark = Color(hex: "119488")
+    
+    // MARK: - Category Colors (matching PWA)
+    // Arms - Blue
+    static let categoryArms = Color(hex: "3b82f6")
+    // Back - Emerald Green
+    static let categoryBack = Color(hex: "10b981")
+    // Chest - Yellow/Amber
+    static let categoryChest = Color(hex: "f59e0b")
+    // Core - Red
+    static let categoryCore = Color(hex: "ef4444")
+    // Legs - Purple
+    static let categoryLegs = Color(hex: "8b5cf6")
+    // Shoulders - Pink
+    static let categoryShoulders = Color(hex: "ec4899")
+    
+    // Category color array for indexed access
+    static let categoryColors: [Color] = [
+        .categoryArms,      // 0 - Arms
+        .categoryBack,      // 1 - Back
+        .categoryChest,     // 2 - Chest
+        .categoryCore,      // 3 - Core
+        .categoryLegs,      // 4 - Legs
+        .categoryShoulders  // 5 - Shoulders
     ]
     
+    static func categoryColor(for index: Int) -> Color {
+        return categoryColors[index % categoryColors.count]
+    }
+    
+    static func categoryColor(for categoryName: String) -> Color {
+        let name = categoryName.lowercased()
+        switch name {
+        case "arms": return .categoryArms
+        case "back": return .categoryBack
+        case "chest": return .categoryChest
+        case "core": return .categoryCore
+        case "legs": return .categoryLegs
+        case "shoulders": return .categoryShoulders
+        default: return .categoryArms
+        }
+    }
+    
+    // Legacy support
+    static let chartColors: [Color] = categoryColors
+    
     static func color(for index: Int) -> Color {
-        return chartColors[index % chartColors.count]
+        return categoryColor(for: index)
+    }
+    
+    // MARK: - Glass Card Colors
+    static let glassBackground = Color(UIColor.systemBackground).opacity(0.8)
+    static let glassBorder = Color(UIColor.separator).opacity(0.3)
+    
+    // MARK: - Semantic Colors
+    static let positiveGain = Color(hex: "14b8a6") // Teal for gains
+    static let negativeGain = Color(hex: "ef4444") // Red for losses
+}
+
+// MARK: - View Extensions
+extension View {
+    /// Apply glass card styling
+    func glassCard(cornerRadius: CGFloat = 20) -> some View {
+        self
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(Color.glassBorder, lineWidth: 0.5)
+            )
+    }
+    
+    /// Apply category tinted card styling
+    func categoryCard(color: Color, cornerRadius: CGFloat = 16) -> some View {
+        self
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(Color(UIColor.secondarySystemBackground))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [color.opacity(0.1), color.opacity(0.02)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(color.opacity(0.2), lineWidth: 1)
+            )
+    }
+    
+    /// Apply floating shadow
+    func floatingShadow(color: Color = .black.opacity(0.1), radius: CGFloat = 12, y: CGFloat = 4) -> some View {
+        self.shadow(color: color, radius: radius, x: 0, y: y)
+    }
+}
+
+// MARK: - Date Extensions
+extension Date {
+    var isToday: Bool {
+        Calendar.current.isDateInToday(self)
+    }
+    
+    var isYesterday: Bool {
+        Calendar.current.isDateInYesterday(self)
+    }
+    
+    var isThisWeek: Bool {
+        Calendar.current.isDate(self, equalTo: Date(), toGranularity: .weekOfYear)
+    }
+    
+    func formattedRelative() -> String {
+        if isToday {
+            return "Today"
+        } else if isYesterday {
+            return "Yesterday"
+        } else if isThisWeek {
+            let formatter = DateFormatter()
+            formatter.dateFormat = "EEEE"
+            return formatter.string(from: self)
+        } else {
+            let formatter = DateFormatter()
+            formatter.dateFormat = "MMM d, yyyy"
+            return formatter.string(from: self)
+        }
+    }
+    
+    func formattedTime() -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "h:mm a"
+        return formatter.string(from: self)
+    }
+}
+
+// MARK: - Number Extensions
+extension Double {
+    func formatted(decimals: Int = 1) -> String {
+        if self.truncatingRemainder(dividingBy: 1) == 0 {
+            return String(format: "%.0f", self)
+        }
+        return String(format: "%.\(decimals)f", self)
+    }
+    
+    var signedPercentage: String {
+        let sign = self >= 0 ? "+" : ""
+        return "\(sign)\(self.formatted())%"
     }
 }
