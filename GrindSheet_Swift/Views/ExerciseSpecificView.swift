@@ -124,22 +124,18 @@ struct ExerciseSpecificView: View {
     // MARK: - Chart Section
     private var chartSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            // Header with native picker
-            HStack {
-                Text("Progress")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(.primary)
+            // Header with percentage gain and timeframe picker (matching Dashboard style)
+            HStack(alignment: .center) {
+                if let gain = timeframeGain {
+                    Text(gain.signedPercentage)
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
+                }
                 
                 Spacer()
                 
-                // Native iOS Picker
-                Picker("Timeframe", selection: $timeframe) {
-                    ForEach(AppViewModel.Timeframe.allCases, id: \.self) { tf in
-                        Text(tf.rawValue).tag(tf)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 140)
+                TimeframePicker(selection: $timeframe)
+                    .frame(width: 140)
             }
             
             if chartData.isEmpty {
