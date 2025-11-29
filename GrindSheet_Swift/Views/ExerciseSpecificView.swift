@@ -57,16 +57,17 @@ struct ExerciseSpecificView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-                // Progress Chart
+                // Progress Chart (edge-to-edge)
                 chartSection
                 
                 // Stats Card
                 statsSection
+                    .padding(.horizontal, 20)
                 
                 // Recent History
                 historySection
+                    .padding(.horizontal, 20)
             }
-            .padding(.horizontal, 20)
             .padding(.bottom, 100)
         }
         .background(Color(UIColor.systemBackground))
@@ -137,6 +138,7 @@ struct ExerciseSpecificView: View {
                 TimeframePicker(selection: $timeframe)
                     .frame(width: 140)
             }
+            .padding(.horizontal, 20)
             
             if chartData.isEmpty {
                 // Empty state
@@ -155,6 +157,7 @@ struct ExerciseSpecificView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 180)
+                .padding(.horizontal, 20)
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(Color(UIColor.secondarySystemBackground))
@@ -217,7 +220,7 @@ struct ExerciseSpecificView: View {
                     }
                 }
                 .frame(height: 200)
-                .padding(16)
+                .padding(.vertical, 16)
             }
         }
     }

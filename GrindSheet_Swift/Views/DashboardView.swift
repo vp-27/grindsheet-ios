@@ -231,17 +231,14 @@ struct DashboardView: View {
                 )
                 .padding(.horizontal, 20)
             } else {
-                VStack {
-                    ProgressChart(
-                        data: chartData,
-                        yAxisLabel: selectedCategoryId == nil ? "Gain %" : "Weight (lbs)",
-                        isPercentage: selectedCategoryId == nil,
-                        categoryColors: chartColors
-                    )
-                    .frame(height: 240)
-                }
-                .padding(16)
-                .padding(.horizontal, 20)
+                ProgressChart(
+                    data: chartData,
+                    yAxisLabel: selectedCategoryId == nil ? "Gain %" : "Weight (lbs)",
+                    isPercentage: selectedCategoryId == nil,
+                    categoryColors: chartColors
+                )
+                .frame(height: 240)
+                .padding(.vertical, 16)
             }
         }
     }
