@@ -9,8 +9,17 @@ enum Tab: String, CaseIterable {
     
     var icon: String {
         switch self {
-        case .dashboard: return "chart.bar.fill"
-        case .history: return "clock.fill"
+        case .dashboard: return "chart.line.uptrend.xyaxis"
+        case .history: return "clock.arrow.circlepath"
+        case .compete: return "trophy"
+        case .settings: return "gearshape"
+        }
+    }
+    
+    var selectedIcon: String {
+        switch self {
+        case .dashboard: return "chart.line.uptrend.xyaxis"
+        case .history: return "clock.arrow.circlepath"
         case .compete: return "trophy.fill"
         case .settings: return "gearshape.fill"
         }
@@ -29,8 +38,11 @@ enum Tab: String, CaseIterable {
 struct MainTabView: View {
     @EnvironmentObject var appViewModel: AppViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
+    @Environment(\.colorScheme) var colorScheme
+    
     @State private var selectedTab: Tab = .dashboard
     @State private var showAddLogSheet = false
+    @State private var isAddButtonPressed = false
     @Namespace private var tabAnimation
     
     var body: some View {
@@ -50,56 +62,8 @@ struct MainTabView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             
-            // Modern Glass Tab Bar
-            VStack(spacing: 0) {
-                // Separator line
-                Rectangle()
-                    .fill(Color(UIColor.separator).opacity(0.3))
-                    .frame(height: 0.5)
-                
-                HStack(spacing: 0) {
-                    // Left side tabs
-                    TabBarButton(tab: .dashboard, selectedTab: $selectedTab, namespace: tabAnimation)
-                    TabBarButton(tab: .history, selectedTab: $selectedTab, namespace: tabAnimation)
-                    
-                    // Central Add Button
-                    Button(action: {
-                        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
-                        impactFeedback.impactOccurred()
-                        showAddLogSheet = true
-                    }) {
-                        ZStack {
-                            Circle()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color.brandTeal, Color.brandTeal.opacity(0.8)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .frame(width: 56, height: 56)
-                                .shadow(color: Color.brandTeal.opacity(0.4), radius: 12, x: 0, y: 6)
-                            
-                            Image(systemName: "plus")
-                                .font(.system(size: 22, weight: .bold))
-                                .foregroundColor(.black)
-                        }
-                    }
-                    .offset(y: -16)
-                    .padding(.horizontal, 8)
-                    
-                    // Right side tabs
-                    TabBarButton(tab: .compete, selectedTab: $selectedTab, namespace: tabAnimation)
-                    TabBarButton(tab: .settings, selectedTab: $selectedTab, namespace: tabAnimation)
-                }
-                .padding(.horizontal, 8)
-                .padding(.top, 8)
-                .padding(.bottom, 4)
-            }
-            .background(.ultraThinMaterial)
-            .safeAreaInset(edge: .bottom) {
-                Color.clear.frame(height: 0)
-            }
+            // iOS 26 Floating Glass Tab Bar
+            floatingTabBar
         }
         .ignoresSafeArea(.keyboard)
         .onAppear {
@@ -116,49 +80,230 @@ struct MainTabView: View {
                 .environmentObject(authViewModel)
         }
     }
-}
-
-// MARK: - Tab Bar Button
-struct TabBarButton: View {
-    let tab: Tab
-    @Binding var selectedTab: Tab
-    var namespace: Namespace.ID
     
-    var isSelected: Bool {
-        selectedTab == tab
+    // MARK: - Floating Tab Bar
+    private var floatingTabBar: some View {
+        HStack(spacing: 0) {
+            // Left tabs
+            ForEach([Tab.dashboard, Tab.history], id: \.self) { tab in
+                iOS26TabButton(
+                    tab: tab,
+                    isSelected: selectedTab == tab,
+                    namespace: tabAnimation
+                ) {
+                    selectTab(tab)
+                }
+            }
+            
+            // Center Add Button
+            addButton
+                .padding(.horizontal, 4)
+            
+            // Right tabs
+            ForEach([Tab.compete, Tab.settings], id: \.self) { tab in
+                iOS26TabButton(
+                    tab: tab,
+                    isSelected: selectedTab == tab,
+                    namespace: tabAnimation
+                ) {
+                    selectTab(tab)
+                }
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
+        .background(
+            // Liquid Glass Background
+            ZStack {
+                // Base blur
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                
+                // Inner glow
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(colorScheme == .dark ? 0.08 : 0.4),
+                                Color.white.opacity(colorScheme == .dark ? 0.02 : 0.1)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                
+                // Border
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(colorScheme == .dark ? 0.2 : 0.5),
+                                Color.white.opacity(colorScheme == .dark ? 0.05 : 0.2)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.5
+                    )
+            }
+        )
+        .shadow(
+            color: Color.black.opacity(colorScheme == .dark ? 0.4 : 0.12),
+            radius: 20,
+            x: 0,
+            y: 10
+        )
+        .shadow(
+            color: Color.black.opacity(colorScheme == .dark ? 0.2 : 0.06),
+            radius: 4,
+            x: 0,
+            y: 2
+        )
+        .padding(.horizontal, 24)
+        .padding(.bottom, 8)
     }
     
-    var body: some View {
+    // MARK: - Add Button
+    private var addButton: some View {
         Button(action: {
-            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-            impactFeedback.impactOccurred()
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                selectedTab = tab
-            }
+            triggerAddHaptic()
+            showAddLogSheet = true
         }) {
+            ZStack {
+                // Outer glow ring
+                Circle()
+                    .fill(Color.brandTeal.opacity(0.2))
+                    .frame(width: 56, height: 56)
+                    .blur(radius: 4)
+                
+                // Main button
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.brandTeal,
+                                Color.brandTeal.opacity(0.85)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 52, height: 52)
+                    .overlay(
+                        // Glossy highlight
+                        Circle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(0.4),
+                                        Color.white.opacity(0)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .center
+                                )
+                            )
+                            .padding(2)
+                    )
+                    .overlay(
+                        // Border
+                        Circle()
+                            .stroke(Color.white.opacity(0.3), lineWidth: 0.5)
+                    )
+                
+                // Plus icon
+                Image(systemName: "plus")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundColor(.black)
+                    .rotationEffect(.degrees(isAddButtonPressed ? 45 : 0))
+            }
+            .scaleEffect(isAddButtonPressed ? 0.92 : 1.0)
+        }
+        .buttonStyle(AddButtonStyle(isPressed: $isAddButtonPressed))
+        .shadow(color: Color.brandTeal.opacity(0.4), radius: 12, x: 0, y: 6)
+    }
+    
+    // MARK: - Actions
+    private func selectTab(_ tab: Tab) {
+        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+        impactFeedback.impactOccurred()
+        
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+            selectedTab = tab
+        }
+    }
+    
+    private func triggerAddHaptic() {
+        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+        impactFeedback.impactOccurred()
+    }
+}
+
+// MARK: - iOS 26 Tab Button
+struct iOS26TabButton: View {
+    let tab: Tab
+    let isSelected: Bool
+    let namespace: Namespace.ID
+    let action: () -> Void
+    
+    @Environment(\.colorScheme) var colorScheme
+    
+    var body: some View {
+        Button(action: action) {
             VStack(spacing: 4) {
                 ZStack {
+                    // Selection indicator - pill shape behind icon
                     if isSelected {
-                        Circle()
-                            .fill(Color.brandTeal.opacity(0.15))
-                            .frame(width: 48, height: 32)
-                            .matchedGeometryEffect(id: "tabBackground", in: namespace)
+                        Capsule()
+                            .fill(Color.brandTeal.opacity(colorScheme == .dark ? 0.25 : 0.18))
+                            .frame(width: 56, height: 32)
+                            .matchedGeometryEffect(id: "tabIndicator", in: namespace)
                     }
                     
-                    Image(systemName: tab.icon)
-                        .font(.system(size: 22, weight: isSelected ? .semibold : .regular))
-                        .foregroundColor(isSelected ? .brandTeal : .secondary)
-                        .symbolEffect(.bounce, value: isSelected)
+                    // Icon
+                    Image(systemName: isSelected ? tab.selectedIcon : tab.icon)
+                        .font(.system(size: 20, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(
+                            isSelected ?
+                            AnyShapeStyle(Color.brandTeal) :
+                            AnyShapeStyle(Color.secondary.opacity(0.7))
+                        )
+                        .symbolRenderingMode(.hierarchical)
+                        .contentTransition(.symbolEffect(.replace))
                 }
                 .frame(height: 32)
                 
+                // Label
                 Text(tab.label)
-                    .font(.system(size: 10, weight: isSelected ? .semibold : .regular))
-                    .foregroundColor(isSelected ? .brandTeal : .secondary)
+                    .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
+                    .foregroundColor(isSelected ? .brandTeal : .secondary.opacity(0.7))
             }
             .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TabButtonStyle())
+    }
+}
+
+// MARK: - Tab Button Style
+struct TabButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.92 : 1.0)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+// MARK: - Add Button Style
+struct AddButtonStyle: ButtonStyle {
+    @Binding var isPressed: Bool
+    
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .onChange(of: configuration.isPressed) { _, newValue in
+                withAnimation(.spring(response: 0.2, dampingFraction: 0.6)) {
+                    isPressed = newValue
+                }
+            }
     }
 }
 
