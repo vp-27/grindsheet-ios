@@ -601,9 +601,30 @@ struct AddLogSheet: View {
     
     // MARK: - Actions
     private func submitLog() {
-        guard let user = authViewModel.user,
-              let exercise = selectedExercise ?? preselectedExercise,
-              let weightVal = Double(weight) else { return }
+        // Debug: Check each guard condition
+        print("🔍 [submitLog] Starting submission...")
+        print("🔍 [submitLog] authViewModel.user: \(String(describing: authViewModel.user))")
+        print("🔍 [submitLog] selectedExercise: \(String(describing: selectedExercise))")
+        print("🔍 [submitLog] preselectedExercise: \(String(describing: preselectedExercise))")
+        print("🔍 [submitLog] weight string: '\(weight)'")
+        print("🔍 [submitLog] weight as Double: \(String(describing: Double(weight)))")
+        
+        guard let user = authViewModel.user else {
+            print("❌ [submitLog] FAILED: authViewModel.user is nil")
+            return
+        }
+        
+        guard let exercise = selectedExercise ?? preselectedExercise else {
+            print("❌ [submitLog] FAILED: No exercise selected (both selectedExercise and preselectedExercise are nil)")
+            return
+        }
+        
+        guard let weightVal = Double(weight) else {
+            print("❌ [submitLog] FAILED: Could not parse weight '\(weight)' as Double")
+            return
+        }
+        
+        print("✅ [submitLog] All guards passed! user.id: \(user.id), exercise.id: \(exercise.id), weight: \(weightVal)")
         
         isSubmitting = true
         
@@ -611,6 +632,7 @@ struct AddLogSheet: View {
         impactFeedback.impactOccurred()
         
         Task {
+            print("🔍 [submitLog] Calling appViewModel.addLog...")
             await appViewModel.addLog(
                 userId: user.id,
                 exerciseId: exercise.id,
@@ -618,6 +640,7 @@ struct AddLogSheet: View {
                 note: note.isEmpty ? nil : note,
                 weightUnit: "lbs"
             )
+            print("✅ [submitLog] appViewModel.addLog completed")
             
             await MainActor.run {
                 isSubmitting = false

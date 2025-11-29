@@ -35,6 +35,8 @@ class AppViewModel: ObservableObject {
     }
     
     func addLog(userId: UUID, exerciseId: UUID, weight: Double, note: String?, weightUnit: String?) async {
+        print("🔍 [AppViewModel.addLog] Called with userId: \(userId), exerciseId: \(exerciseId), weight: \(weight)")
+        
         let log = ExerciseLog(
             id: UUID(), // Placeholder, not used in insert
             userId: userId,
@@ -46,9 +48,14 @@ class AppViewModel: ObservableObject {
         )
         
         do {
+            print("🔍 [AppViewModel.addLog] Calling dataService.addExerciseLog...")
             try await dataService.addExerciseLog(log: log)
+            print("✅ [AppViewModel.addLog] dataService.addExerciseLog succeeded!")
             await fetchLogs(userId: userId) // Refresh logs
+            print("✅ [AppViewModel.addLog] Logs refreshed")
         } catch {
+            print("❌ [AppViewModel.addLog] ERROR: \(error.localizedDescription)")
+            print("❌ [AppViewModel.addLog] Full error: \(error)")
             errorMessage = error.localizedDescription
         }
     }

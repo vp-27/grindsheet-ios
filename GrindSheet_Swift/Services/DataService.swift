@@ -37,30 +37,38 @@ class DataService {
     }
     
     func addExerciseLog(log: ExerciseLog) async throws {
-        // We need to exclude the ID if it's auto-generated, but here we are passing the full object.
-        // Usually we send a DTO without ID, but for simplicity let's assume we generate UUID locally or handle it.
-        // Actually, Supabase usually generates ID. Let's create a Encodable struct for insertion.
-        
+        // Insert struct matching the actual Supabase table schema
+        // Note: weight_unit column doesn't exist in the table - we always use lbs
         struct InsertLog: Encodable {
             let user_id: UUID
             let exercise_id: UUID
             let weight: Double
             let note: String?
-            let weight_unit: String?
         }
         
         let insertData = InsertLog(
             user_id: log.userId,
             exercise_id: log.exerciseId,
             weight: log.weight,
-            note: log.note,
-            weight_unit: log.weightUnit
+            note: log.note
         )
         
-        try await client
-            .from("exercise_logs")
-            .insert(insertData)
-            .execute()
+        print("🔍 [DataService.addExerciseLog] Inserting log:")
+        print("   user_id: \(insertData.user_id)")
+        print("   exercise_id: \(insertData.exercise_id)")
+        print("   weight: \(insertData.weight)")
+        print("   note: \(String(describing: insertData.note))")
+        
+        do {
+            try await client
+                .from("exercise_logs")
+                .insert(insertData)
+                .execute()
+            print("✅ [DataService.addExerciseLog] Insert succeeded!")
+        } catch {
+            print("❌ [DataService.addExerciseLog] Insert FAILED: \(error)")
+            throw error
+        }
     }
     
     func deleteExerciseLog(id: UUID) async throws {
