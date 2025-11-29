@@ -9,6 +9,16 @@ struct MultiLineDataPoint: Identifiable {
     let series: String
 }
 
+// Scrub data for tooltip display
+struct ScrubData: Equatable {
+    let date: Date
+    let values: [String: Double] // Series name -> value
+    
+    static func == (lhs: ScrubData, rhs: ScrubData) -> Bool {
+        lhs.date == rhs.date
+    }
+}
+
 struct ProgressChart: View {
     let data: [ProgressChartDataPoint]
     let title: String?
@@ -19,6 +29,11 @@ struct ProgressChart: View {
     
     // For multi-line charts
     let categoryColors: [String: Color]
+    
+    // Scrubbing state
+    @State private var scrubData: ScrubData?
+    @State private var isDragging = false
+    @GestureState private var dragLocation: CGPoint = .zero
     
     init(
         data: [ProgressChartDataPoint],
@@ -41,6 +56,11 @@ struct ProgressChart: View {
     // Check if this is multi-line data
     private var isMultiLine: Bool {
         data.first?.categoryValues != nil
+    }
+    
+    // Sorted data for scrubbing
+    private var sortedData: [ProgressChartDataPoint] {
+        data.sorted { $0.date < $1.date }
     }
     
     // Flatten categoryValues into individual data points for multi-line charts
@@ -145,7 +165,15 @@ struct ProgressChart: View {
                 .frame(height: 200)
             } else if isMultiLine {
                 // Multi-line chart using series
-                multiLineChart
+                ScrubbableMultiLineChart(
+                    data: sortedData,
+                    multiLineData: multiLineData,
+                    allSeries: allSeries,
+                    categoryColors: categoryColors,
+                    accentColor: accentColor,
+                    isPercentage: isPercentage,
+                    yDomain: calculateYDomain()
+                )
             } else {
                 // Single-line chart
                 singleLineChart
@@ -153,93 +181,6 @@ struct ProgressChart: View {
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 4)
-    }
-    
-    // MARK: - Multi-Line Chart
-    private var multiLineChart: some View {
-        VStack(spacing: 8) {
-            Chart {
-                ForEach(allSeries, id: \.self) { series in
-                    let seriesData = multiLineData.filter { $0.series == series }.sorted { $0.date < $1.date }
-                    let seriesColor = categoryColors[series] ?? accentColor
-                    
-                    ForEach(seriesData) { point in
-                        LineMark(
-                            x: .value("Date", point.date),
-                            y: .value("Value", point.value),
-                            series: .value("Series", series)
-                        )
-                        .foregroundStyle(seriesColor)
-                        .interpolationMethod(.catmullRom)
-                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    }
-                    
-                    // Add end point marker for each series
-                    if let lastPoint = seriesData.last {
-                        PointMark(
-                            x: .value("Date", lastPoint.date),
-                            y: .value("Value", lastPoint.value)
-                        )
-                        .foregroundStyle(seriesColor)
-                        .symbolSize(30)
-                    }
-                }
-            }
-            .chartYScale(domain: calculateYDomain())
-            .chartYAxis {
-                AxisMarks(position: .leading) { value in
-                    AxisGridLine()
-                        .foregroundStyle(Color.gray.opacity(0.2))
-                    AxisValueLabel {
-                        if let val = value.as(Double.self) {
-                            if isPercentage {
-                                Text("\(val, specifier: "%.0f")%")
-                                    .font(.caption)
-                                    .foregroundStyle(Color.secondary)
-                            } else {
-                                Text("\(val, specifier: "%.0f")")
-                                    .font(.caption)
-                                    .foregroundStyle(Color.secondary)
-                            }
-                        }
-                    }
-                }
-            }
-            .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 5)) { value in
-                    AxisGridLine()
-                        .foregroundStyle(Color.gray.opacity(0.1))
-                    if let date = value.as(Date.self) {
-                        AxisValueLabel {
-                            Text(date, format: .dateTime.month(.abbreviated).day())
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                }
-            }
-            .chartLegend(.hidden) // We'll use custom legend
-            .frame(height: 220)
-            
-            // Custom Legend
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(allSeries, id: \.self) { series in
-                        if let color = categoryColors[series] {
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(color)
-                                    .frame(width: 8, height: 8)
-                                Text(series)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
     
     // MARK: - Single-Line Chart
@@ -346,6 +287,231 @@ struct ProgressChart: View {
         }
         
         return ((lastValue - firstValue) / firstValue) * 100
+    }
+}
+
+// MARK: - Scrubbable Multi-Line Chart
+struct ScrubbableMultiLineChart: View {
+    let data: [ProgressChartDataPoint]
+    let multiLineData: [MultiLineDataPoint]
+    let allSeries: [String]
+    let categoryColors: [String: Color]
+    let accentColor: Color
+    let isPercentage: Bool
+    let yDomain: ClosedRange<Double>
+    
+    @State private var selectedDataPoint: ProgressChartDataPoint?
+    @State private var lastSelectedId: UUID?
+    
+    // Check if we're currently scrubbing
+    private var isScrubbing: Bool {
+        selectedDataPoint != nil
+    }
+    
+    var body: some View {
+        VStack(spacing: 8) {
+            // Scrub tooltip
+            if let point = selectedDataPoint, let values = point.categoryValues {
+                scrubTooltip(date: point.date, values: values)
+                    .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                    .animation(.easeInOut(duration: 0.1), value: point.id)
+            }
+            
+            // Chart with overlay for scrubbing
+            chartWithScrubbing
+            
+            // Custom Legend (hidden when scrubbing since tooltip shows values)
+            if !isScrubbing {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(allSeries, id: \.self) { series in
+                            if let color = categoryColors[series] {
+                                HStack(spacing: 6) {
+                                    Circle()
+                                        .fill(color)
+                                        .frame(width: 8, height: 8)
+                                    Text(series)
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .animation(.easeInOut(duration: 0.15), value: isScrubbing)
+    }
+    
+    // MARK: - Scrub Tooltip
+    private func scrubTooltip(date: Date, values: [String: Double]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // Date header
+            Text(date, format: .dateTime.month(.abbreviated).day().year())
+                .font(.caption)
+                .fontWeight(.medium)
+                .foregroundColor(.secondary)
+            
+            // Values for each series
+            ForEach(values.sorted(by: { $0.key < $1.key }), id: \.key) { series, value in
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(categoryColors[series] ?? accentColor)
+                        .frame(width: 8, height: 8)
+                    
+                    Text(series)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                    
+                    Spacer()
+                    
+                    Text(isPercentage ? "\(value, specifier: "%.1f")%" : "\(value, specifier: "%.0f") lbs")
+                        .font(.caption)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.primary)
+                }
+            }
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(.ultraThinMaterial)
+                .shadow(color: .black.opacity(0.1), radius: 8, y: 4)
+        )
+        .padding(.horizontal, 4)
+    }
+    
+    // Find the closest data point to an x position
+    private func findClosestDataPoint(at location: CGPoint, in geometry: GeometryProxy, using proxy: ChartProxy) -> ProgressChartDataPoint? {
+        guard let plotFrame = proxy.plotFrame else { return nil }
+        
+        // Convert the x position to a date value
+        let xPosition = location.x - geometry[plotFrame].origin.x
+        guard let date: Date = proxy.value(atX: xPosition) else { return nil }
+        
+        // Find the closest data point
+        return data.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) })
+    }
+    
+    // MARK: - Chart with Scrubbing
+    private var chartWithScrubbing: some View {
+        Chart {
+            // Draw all lines
+            ForEach(allSeries, id: \.self) { series in
+                let seriesData = multiLineData.filter { $0.series == series }.sorted { $0.date < $1.date }
+                let seriesColor = categoryColors[series] ?? accentColor
+                
+                ForEach(seriesData) { point in
+                    LineMark(
+                        x: .value("Date", point.date),
+                        y: .value("Value", point.value),
+                        series: .value("Series", series)
+                    )
+                    .foregroundStyle(seriesColor)
+                    .interpolationMethod(.catmullRom)
+                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                }
+                
+                // Add end point marker for each series (only when not scrubbing)
+                if !isScrubbing, let lastPoint = seriesData.last {
+                    PointMark(
+                        x: .value("Date", lastPoint.date),
+                        y: .value("Value", lastPoint.value)
+                    )
+                    .foregroundStyle(seriesColor)
+                    .symbolSize(30)
+                }
+            }
+            
+            // Scrub indicator line and points
+            if let point = selectedDataPoint {
+                RuleMark(x: .value("Date", point.date))
+                    .foregroundStyle(Color.gray.opacity(0.6))
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
+                
+                // Point markers at scrub position for each series
+                if let values = point.categoryValues {
+                    ForEach(values.sorted(by: { $0.key < $1.key }), id: \.key) { series, value in
+                        PointMark(
+                            x: .value("Date", point.date),
+                            y: .value("Value", value)
+                        )
+                        .foregroundStyle(categoryColors[series] ?? accentColor)
+                        .symbolSize(80)
+                        .annotation(position: .top) {
+                            // Empty annotation to ensure points are visible
+                            EmptyView()
+                        }
+                    }
+                }
+            }
+        }
+        .chartYScale(domain: yDomain)
+        .chartYAxis {
+            AxisMarks(position: .leading) { value in
+                AxisGridLine()
+                    .foregroundStyle(Color.gray.opacity(0.2))
+                AxisValueLabel {
+                    if let val = value.as(Double.self) {
+                        if isPercentage {
+                            Text("\(val, specifier: "%.0f")%")
+                                .font(.caption)
+                                .foregroundStyle(Color.secondary)
+                        } else {
+                            Text("\(val, specifier: "%.0f")")
+                                .font(.caption)
+                                .foregroundStyle(Color.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        .chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: 5)) { value in
+                AxisGridLine()
+                    .foregroundStyle(Color.gray.opacity(0.1))
+                if let date = value.as(Date.self) {
+                    AxisValueLabel {
+                        Text(date, format: .dateTime.month(.abbreviated).day())
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+        }
+        .chartLegend(.hidden)
+        .frame(height: 220)
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                Rectangle()
+                    .fill(.clear)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                if let closest = findClosestDataPoint(at: value.location, in: geometry, using: proxy) {
+                                    // Haptic feedback when moving to a new point
+                                    if lastSelectedId != closest.id {
+                                        let selectionFeedback = UISelectionFeedbackGenerator()
+                                        selectionFeedback.selectionChanged()
+                                        lastSelectedId = closest.id
+                                    }
+                                    selectedDataPoint = closest
+                                }
+                            }
+                            .onEnded { _ in
+                                // Light haptic on release
+                                let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                                impactFeedback.impactOccurred()
+                                
+                                selectedDataPoint = nil
+                                lastSelectedId = nil
+                            }
+                    )
+            }
+        }
     }
 }
 
