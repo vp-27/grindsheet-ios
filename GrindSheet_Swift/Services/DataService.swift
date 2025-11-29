@@ -79,6 +79,21 @@ class DataService {
             .execute()
     }
     
+    func updateExerciseLog(id: UUID, weight: Double, note: String?) async throws {
+        struct UpdateLog: Encodable {
+            let weight: Double
+            let note: String?
+        }
+        
+        let updateData = UpdateLog(weight: weight, note: note)
+        
+        try await client
+            .from("exercise_logs")
+            .update(updateData)
+            .eq("id", value: id)
+            .execute()
+    }
+    
     func addExercise(name: String, categoryId: UUID, description: String?) async throws {
         struct InsertExercise: Encodable {
             let name: String

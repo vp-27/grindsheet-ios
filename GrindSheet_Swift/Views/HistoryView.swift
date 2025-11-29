@@ -8,7 +8,11 @@ struct HistoryView: View {
     @State private var searchQuery: String = ""
     @State private var selectedCategory: UUID? = nil
     @State private var sortOrder: SortOrder = .newest
-    @State private var expandedLogId: UUID? = nil
+    
+    // Edit sheet state
+    @State private var editingLog: ExerciseLog? = nil
+    @State private var editWeight: String = ""
+    @State private var editNote: String = ""
     
     enum SortOrder: String, CaseIterable {
         case newest = "Newest"
@@ -102,6 +106,22 @@ struct HistoryView: View {
                     await appViewModel.fetchLogs(userId: userId)
                 }
             }
+            .sheet(item: $editingLog) { log in
+                EditLogSheet(
+                    log: log,
+                    exerciseName: appViewModel.getExerciseName(id: log.exerciseId),
+                    categoryColor: getCategoryColor(for: log.exerciseId),
+                    onSave: { weight, note in
+                        Task {
+                            if let userId = authViewModel.user?.id {
+                                await appViewModel.updateLog(id: log.id, userId: userId, weight: weight, note: note)
+                            }
+                        }
+                    }
+                )
+                .presentationDetents([.medium])
+                .presentationDragIndicator(.visible)
+            }
         }
     }
     
@@ -189,234 +209,224 @@ struct HistoryView: View {
         }
     }
     
-    // MARK: - History List
+    // MARK: - History List (Native iOS List with Swipe Actions)
     private var historyListView: some View {
-        ScrollView {
-            LazyVStack(spacing: 24) {
-                ForEach(groupedLogs, id: \.date) { group in
-                    HistoryDayGroup(
-                        date: group.date,
-                        logs: group.logs,
-                        expandedLogId: $expandedLogId,
-                        getCategoryColor: getCategoryColor,
-                        getExercise: getExercise,
-                        appViewModel: appViewModel,
-                        authViewModel: authViewModel
-                    )
+        List {
+            ForEach(groupedLogs, id: \.date) { group in
+                Section {
+                    ForEach(group.logs) { log in
+                        let color = getCategoryColor(for: log.exerciseId)
+                        let exerciseName = appViewModel.getExerciseName(id: log.exerciseId)
+                        let exercise = getExercise(for: log.exerciseId)
+                        
+                        HistoryLogRow(
+                            log: log,
+                            exerciseName: exerciseName,
+                            categoryColor: color,
+                            exercise: exercise
+                        )
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                Task {
+                                    if let userId = authViewModel.user?.id {
+                                        await appViewModel.deleteLog(id: log.id, userId: userId)
+                                    }
+                                }
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                            Button {
+                                editingLog = log
+                            } label: {
+                                Label("Edit", systemImage: "pencil")
+                            }
+                            .tint(.brandTeal)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            editingLog = log
+                        }
+                    }
+                } header: {
+                    HStack {
+                        Text(group.date.formattedRelative())
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.primary)
+                            .textCase(nil)
+                        
+                        Spacer()
+                        
+                        Text("\(group.logs.count) workout\(group.logs.count != 1 ? "s" : "")")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.vertical, 4)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 100)
         }
+        .listStyle(.insetGrouped)
     }
 }
 
-// MARK: - History Day Group
-struct HistoryDayGroup: View {
-    let date: Date
-    let logs: [ExerciseLog]
-    @Binding var expandedLogId: UUID?
-    let getCategoryColor: (UUID) -> Color
-    let getExercise: (UUID) -> Exercise?
-    let appViewModel: AppViewModel
-    let authViewModel: AuthViewModel
-    
-    private var categoryColors: [Color] {
-        var colors: [Color] = []
-        var seenCategories: Set<UUID> = []
-        
-        for log in logs {
-            if let exercise = appViewModel.exercises.first(where: { $0.id == log.exerciseId }),
-               !seenCategories.contains(exercise.categoryId) {
-                seenCategories.insert(exercise.categoryId)
-                if let categoryIndex = appViewModel.categories.firstIndex(where: { $0.id == exercise.categoryId }) {
-                    colors.append(Color.categoryColor(for: categoryIndex))
-                }
-            }
-        }
-        return colors
-    }
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Date Header
-            HStack {
-                Text(date.formattedRelative())
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(.primary)
-                
-                Spacer()
-                
-                // Category dots
-                if !categoryColors.isEmpty {
-                    HStack(spacing: -4) {
-                        ForEach(Array(categoryColors.prefix(4).enumerated()), id: \.offset) { _, color in
-                            Circle()
-                                .fill(color)
-                                .frame(width: 12, height: 12)
-                                .overlay(
-                                    Circle()
-                                        .stroke(Color(UIColor.systemBackground), lineWidth: 1.5)
-                                )
-                        }
-                        if categoryColors.count > 4 {
-                            Text("+\(categoryColors.count - 4)")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundColor(.secondary)
-                                .padding(.leading, 6)
-                        }
-                    }
-                }
-            }
-            
-            // Log Cards
-            ForEach(logs) { log in
-                let color = getCategoryColor(log.exerciseId)
-                let exerciseName = appViewModel.getExerciseName(id: log.exerciseId)
-                let exercise = getExercise(log.exerciseId)
-                
-                HistoryLogCardNew(
-                    log: log,
-                    exerciseName: exerciseName,
-                    categoryColor: color,
-                    exercise: exercise,
-                    isExpanded: expandedLogId == log.id,
-                    onTap: {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                            if expandedLogId == log.id {
-                                expandedLogId = nil
-                            } else {
-                                expandedLogId = log.id
-                            }
-                        }
-                    },
-                    onDelete: {
-                        Task {
-                            if let userId = authViewModel.user?.id {
-                                await appViewModel.deleteLog(id: log.id, userId: userId)
-                            }
-                        }
-                    }
-                )
-            }
-            
-            // Day Summary
-            Text("\(logs.count) workout\(logs.count != 1 ? "s" : "")")
-                .font(.system(size: 12))
-                .foregroundColor(.secondary)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.top, 4)
-        }
-    }
-}
-
-// MARK: - History Log Card (Expandable with Actions)
-struct HistoryLogCardNew: View {
+// MARK: - History Log Row (Simplified for native List)
+struct HistoryLogRow: View {
     let log: ExerciseLog
     let exerciseName: String
     let categoryColor: Color
     let exercise: Exercise?
-    let isExpanded: Bool
-    let onTap: () -> Void
-    let onDelete: () -> Void
     
     var body: some View {
-        VStack(spacing: 0) {
-            // Main Card Content
-            Button(action: onTap) {
-                HStack(spacing: 14) {
-                    // Category indicator
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(categoryColor)
-                        .frame(width: 4, height: isExpanded ? 70 : 50)
-                    
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(exerciseName)
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.primary)
-                        
-                        HStack(spacing: 8) {
-                            Text(log.timestamp.formattedTime())
-                                .font(.system(size: 13))
-                                .foregroundColor(.secondary)
-                            
-                            if let note = log.note, !note.isEmpty {
-                                Text("•")
-                                    .foregroundColor(.secondary)
-                                Text(note)
-                                    .font(.system(size: 13))
-                                    .foregroundColor(.secondary)
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
+        HStack(spacing: 14) {
+            // Category indicator
+            RoundedRectangle(cornerRadius: 2)
+                .fill(categoryColor)
+                .frame(width: 4)
+            
+            VStack(alignment: .leading, spacing: 6) {
+                // Exercise name and weight
+                HStack {
+                    Text(exerciseName)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.primary)
                     
                     Spacer()
                     
                     HStack(spacing: 4) {
                         Text(log.weight.formatted())
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .font(.system(size: 18, weight: .bold, design: .rounded))
                             .foregroundColor(categoryColor)
                         Text("lbs")
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
                     }
-                    
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.secondary.opacity(0.6))
                 }
-                .padding(14)
-            }
-            .buttonStyle(.plain)
-            
-            // Expanded Content
-            if isExpanded {
-                Divider()
-                    .padding(.horizontal, 14)
                 
-                HStack(spacing: 12) {
-                    // View Exercise Button
-                    if let exercise = exercise {
-                        NavigationLink(destination: ExerciseSpecificView(exercise: exercise)) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "chart.line.uptrend.xyaxis")
-                                    .font(.system(size: 14))
-                                Text("View Progress")
-                                    .font(.system(size: 14, weight: .medium))
-                            }
-                            .foregroundColor(categoryColor)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .background(categoryColor.opacity(0.1))
-                            .clipShape(Capsule())
-                        }
-                    }
-                    
-                    Spacer()
-                    
-                    // Delete Button
-                    Button(action: onDelete) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "trash")
-                                .font(.system(size: 14))
-                            Text("Delete")
-                                .font(.system(size: 14, weight: .medium))
-                        }
-                        .foregroundColor(.red)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(Color.red.opacity(0.1))
-                        .clipShape(Capsule())
-                    }
+                // Time
+                Text(log.timestamp.formattedTime())
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
+                
+                // Note (full display, not truncated)
+                if let note = log.note, !note.isEmpty {
+                    Text(note)
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary)
+                        .padding(.top, 4)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color(UIColor.tertiarySystemFill))
+                        )
                 }
-                .padding(14)
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(UIColor.secondarySystemBackground))
-        )
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isExpanded)
+        .padding(.vertical, 8)
+    }
+}
+
+// MARK: - Edit Log Sheet
+struct EditLogSheet: View {
+    let log: ExerciseLog
+    let exerciseName: String
+    let categoryColor: Color
+    let onSave: (Double, String?) -> Void
+    
+    @Environment(\.dismiss) private var dismiss
+    @State private var weight: String
+    @State private var note: String
+    @FocusState private var focusedField: Field?
+    
+    enum Field {
+        case weight, note
+    }
+    
+    init(log: ExerciseLog, exerciseName: String, categoryColor: Color, onSave: @escaping (Double, String?) -> Void) {
+        self.log = log
+        self.exerciseName = exerciseName
+        self.categoryColor = categoryColor
+        self.onSave = onSave
+        _weight = State(initialValue: "\(Int(log.weight))")
+        _note = State(initialValue: log.note ?? "")
+    }
+    
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack {
+                        Text("Exercise")
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text(exerciseName)
+                            .foregroundColor(.primary)
+                    }
+                    
+                    HStack {
+                        Text("Date")
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text(log.timestamp, format: .dateTime.month().day().year())
+                            .foregroundColor(.primary)
+                    }
+                    
+                    HStack {
+                        Text("Time")
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text(log.timestamp, format: .dateTime.hour().minute())
+                            .foregroundColor(.primary)
+                    }
+                }
+                
+                Section("Weight") {
+                    HStack {
+                        TextField("Weight", text: $weight)
+                            .keyboardType(.decimalPad)
+                            .focused($focusedField, equals: .weight)
+                        Text("lbs")
+                            .foregroundColor(.secondary)
+                    }
+                }
+                
+                Section("Note") {
+                    TextField("Add a note about this workout...", text: $note, axis: .vertical)
+                        .lineLimit(3...6)
+                        .focused($focusedField, equals: .note)
+                }
+            }
+            .navigationTitle("Edit Log")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        dismiss()
+                    }
+                }
+                
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if let weightValue = Double(weight) {
+                            onSave(weightValue, note.isEmpty ? nil : note)
+                            dismiss()
+                        }
+                    }
+                    .disabled(Double(weight) == nil)
+                    .fontWeight(.semibold)
+                }
+                
+                ToolbarItem(placement: .keyboard) {
+                    HStack {
+                        Spacer()
+                        Button("Done") {
+                            focusedField = nil
+                        }
+                    }
+                }
+            }
+        }
     }
 }

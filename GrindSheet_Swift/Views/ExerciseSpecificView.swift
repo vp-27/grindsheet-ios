@@ -11,6 +11,7 @@ struct ExerciseSpecificView: View {
     
     @State private var timeframe: AppViewModel.Timeframe = .oneMonth
     @State private var showLogSheet = false
+    @State private var editingLog: ExerciseLog? = nil
     
     // Get category for this exercise
     private var category: Category? {
@@ -76,6 +77,22 @@ struct ExerciseSpecificView: View {
             AddLogSheet(isPresented: $showLogSheet, preselectedExercise: exercise)
                 .environmentObject(appViewModel)
                 .environmentObject(authViewModel)
+        }
+        .sheet(item: $editingLog) { log in
+            EditLogSheet(
+                log: log,
+                exerciseName: exercise.name,
+                categoryColor: categoryColor,
+                onSave: { weight, note in
+                    Task {
+                        if let userId = authViewModel.user?.id {
+                            await appViewModel.updateLog(id: log.id, userId: userId, weight: weight, note: note)
+                        }
+                    }
+                }
+            )
+            .presentationDetents([.medium])
+            .presentationDragIndicator(.visible)
         }
     }
     
@@ -248,11 +265,15 @@ struct ExerciseSpecificView: View {
                         .fill(Color(UIColor.secondarySystemBackground))
                 )
             } else {
-                LazyVStack(spacing: 10) {
-                    ForEach(exerciseLogs.prefix(8)) { log in
-                        ExerciseLogRow(
+                // Native List with swipe actions
+                VStack(spacing: 0) {
+                    ForEach(Array(exerciseLogs.prefix(10).enumerated()), id: \.element.id) { index, log in
+                        ExerciseLogRowEnhanced(
                             log: log,
                             categoryColor: categoryColor,
+                            onEdit: {
+                                editingLog = log
+                            },
                             onDelete: {
                                 Task {
                                     if let userId = authViewModel.user?.id {
@@ -261,8 +282,17 @@ struct ExerciseSpecificView: View {
                                 }
                             }
                         )
+                        
+                        if index < min(exerciseLogs.count - 1, 9) {
+                            Divider()
+                                .padding(.leading, 58)
+                        }
                     }
                 }
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color(UIColor.secondarySystemBackground))
+                )
             }
         }
     }
@@ -310,60 +340,132 @@ struct StatValueCard: View {
     }
 }
 
-// MARK: - Exercise Log Row
-struct ExerciseLogRow: View {
+// MARK: - Enhanced Exercise Log Row with Swipe Actions
+struct ExerciseLogRowEnhanced: View {
     let log: ExerciseLog
     let categoryColor: Color
+    let onEdit: () -> Void
     let onDelete: () -> Void
     
+    @State private var offset: CGFloat = 0
+    @State private var isShowingActions = false
+    
     var body: some View {
-        HStack(spacing: 14) {
-            // Date indicator
-            VStack(spacing: 2) {
-                Text(log.timestamp, format: .dateTime.day())
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                    .foregroundColor(.primary)
-                Text(log.timestamp, format: .dateTime.month(.abbreviated))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.secondary)
-            }
-            .frame(width: 44)
-            
-            // Divider
-            Rectangle()
-                .fill(categoryColor)
-                .frame(width: 3)
-                .clipShape(Capsule())
-            
-            // Details
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(log.weight, specifier: "%.0f") lbs")
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .foregroundColor(.primary)
+        ZStack(alignment: .trailing) {
+            // Action buttons background
+            HStack(spacing: 0) {
+                Spacer()
                 
-                if let note = log.note, !note.isEmpty {
-                    Text(note)
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
+                // Edit button
+                Button(action: {
+                    withAnimation(.spring(response: 0.3)) {
+                        offset = 0
+                        isShowingActions = false
+                    }
+                    onEdit()
+                }) {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.white)
+                        .frame(width: 60, height: 70)
+                        .background(categoryColor)
+                }
+                
+                // Delete button
+                Button(action: {
+                    withAnimation(.spring(response: 0.3)) {
+                        offset = 0
+                        isShowingActions = false
+                    }
+                    onDelete()
+                }) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.white)
+                        .frame(width: 60, height: 70)
+                        .background(Color.red)
                 }
             }
             
-            Spacer()
-            
-            Text(log.timestamp, format: .dateTime.hour().minute())
-                .font(.system(size: 12))
-                .foregroundColor(.secondary)
-        }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(UIColor.secondarySystemBackground))
-        )
-        .contextMenu {
-            Button(role: .destructive, action: onDelete) {
-                Label("Delete", systemImage: "trash")
+            // Main content
+            HStack(spacing: 14) {
+                // Date indicator
+                VStack(spacing: 2) {
+                    Text(log.timestamp, format: .dateTime.day())
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .foregroundColor(.primary)
+                    Text(log.timestamp, format: .dateTime.month(.abbreviated))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+                .frame(width: 44)
+                
+                // Divider
+                Rectangle()
+                    .fill(categoryColor)
+                    .frame(width: 3)
+                    .clipShape(Capsule())
+                
+                // Details
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("\(log.weight, specifier: "%.0f") lbs")
+                            .font(.system(size: 17, weight: .bold, design: .rounded))
+                            .foregroundColor(.primary)
+                        
+                        Spacer()
+                        
+                        Text(log.timestamp, format: .dateTime.hour().minute())
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                    }
+                    
+                    // Note - FULL display, not truncated
+                    if let note = log.note, !note.isEmpty {
+                        Text(note)
+                            .font(.system(size: 14))
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 2)
+                    }
+                }
+            }
+            .padding(14)
+            .background(Color(UIColor.secondarySystemBackground))
+            .offset(x: offset)
+            .gesture(
+                DragGesture()
+                    .onChanged { value in
+                        let translation = value.translation.width
+                        if translation < 0 {
+                            offset = max(translation, -120)
+                        } else if isShowingActions {
+                            offset = min(0, -120 + translation)
+                        }
+                    }
+                    .onEnded { value in
+                        withAnimation(.spring(response: 0.3)) {
+                            if value.translation.width < -60 {
+                                offset = -120
+                                isShowingActions = true
+                            } else {
+                                offset = 0
+                                isShowingActions = false
+                            }
+                        }
+                    }
+            )
+            .onTapGesture {
+                if isShowingActions {
+                    withAnimation(.spring(response: 0.3)) {
+                        offset = 0
+                        isShowingActions = false
+                    }
+                } else {
+                    onEdit()
+                }
             }
         }
+        .clipped()
     }
 }

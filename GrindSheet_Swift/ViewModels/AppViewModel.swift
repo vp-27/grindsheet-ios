@@ -69,6 +69,15 @@ class AppViewModel: ObservableObject {
         }
     }
     
+    func updateLog(id: UUID, userId: UUID, weight: Double, note: String?) async {
+        do {
+            try await dataService.updateExerciseLog(id: id, weight: weight, note: note)
+            await fetchLogs(userId: userId)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+    
     func addExercise(name: String, categoryId: UUID, description: String?) async {
         do {
             try await dataService.addExercise(name: name, categoryId: categoryId, description: description)
