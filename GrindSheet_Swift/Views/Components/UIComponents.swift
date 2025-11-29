@@ -262,11 +262,30 @@ struct CategoryFilterChip: View {
     let color: Color
     let action: () -> Void
     
+    @Environment(\.colorScheme) var colorScheme
+    
+    // Determine text color when selected
+    private var selectedTextColor: Color {
+        // For primary color (used by "All" button), use appropriate contrast
+        if color == .primary {
+            return colorScheme == .dark ? .black : .white
+        }
+        return .white
+    }
+    
+    // Determine text color when not selected
+    private var unselectedTextColor: Color {
+        if color == .primary {
+            return .primary
+        }
+        return color
+    }
+    
     var body: some View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 14, weight: .medium))
-                .foregroundColor(isSelected ? .white : color)
+                .foregroundColor(isSelected ? selectedTextColor : unselectedTextColor)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
                 .background(

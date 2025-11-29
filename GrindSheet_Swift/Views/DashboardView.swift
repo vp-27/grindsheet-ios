@@ -9,7 +9,6 @@ struct DashboardView: View {
     @State private var selectedCategoryId: UUID?
     @State private var timeframe: AppViewModel.Timeframe = .twoWeeks
     @State private var searchQuery: String = ""
-    @State private var showSearch: Bool = false
     
     // Streak calculation
     var streakInfo: (streak: Int, hasLoggedToday: Bool) {
@@ -178,14 +177,17 @@ struct DashboardView: View {
                 
                 if let gain = chartPercentGain {
                     Text(gain.signedPercentage)
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
                         .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
                 }
             }
             
             Spacer()
             
-            StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
+            VStack(alignment: .trailing, spacing: 8) {
+                StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
+                TimeframePicker(selection: $timeframe)
+            }
         }
         .padding(.horizontal, 20)
         .padding(.top, 16)
@@ -194,13 +196,6 @@ struct DashboardView: View {
     // MARK: - Chart Section
     private var chartSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            // Timeframe picker only
-            HStack {
-                Spacer()
-                TimeframePicker(selection: $timeframe)
-            }
-            .padding(.horizontal, 20)
-            
             // Chart
             let chartData = selectedCategoryId == nil ?
                 appViewModel.getOverallProgressChartData(timeframe: timeframe) :
@@ -248,24 +243,8 @@ struct DashboardView: View {
     // MARK: - Category Filter Section
     private var categoryFilterSection: some View {
         VStack(spacing: 12) {
-            // Filter chips
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    // History quick action
-                    NavigationLink(destination: HistoryView()) {
-                        Image(systemName: "clock.fill")
-                            .font(.system(size: 16))
-                            .foregroundColor(.secondary)
-                            .frame(width: 40, height: 36)
-                            .background(Color(UIColor.tertiarySystemBackground))
-                            .clipShape(Capsule())
-                    }
-                    
-                    // Divider
-                    Rectangle()
-                        .fill(Color(UIColor.separator))
-                        .frame(width: 1, height: 24)
-                    
                     // All button
                     CategoryFilterChip(
                         title: "All",
@@ -291,46 +270,39 @@ struct DashboardView: View {
                             }
                         )
                     }
+                    
+                    // Divider
+                    Rectangle()
+                        .fill(Color(UIColor.separator))
+                        .frame(width: 1, height: 24)
+                    
+                    // History quick action
+                    NavigationLink(destination: HistoryView()) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "clock.fill")
+                                .font(.system(size: 14))
+                            Text("History")
+                                .font(.system(size: 14, weight: .medium))
+                        }
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color(UIColor.tertiarySystemBackground))
+                        .clipShape(Capsule())
+                    }
                 }
                 .padding(.horizontal, 20)
             }
             
-            // Search toggle
-            if showSearch {
-                SearchBar(text: $searchQuery, placeholder: "Search exercises...")
-                    .padding(.horizontal, 20)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
+            // Search bar
+            SearchBar(text: $searchQuery, placeholder: "Search exercises...")
+                .padding(.horizontal, 20)
         }
     }
     
     // MARK: - Exercise Grid Section
     private var exerciseGridSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            // Section header with search toggle
-            HStack {
-                Text("Your Exercises")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.secondary)
-                    .textCase(.uppercase)
-                
-                Spacer()
-                
-                Button(action: {
-                    withAnimation(.spring(response: 0.3)) {
-                        showSearch.toggle()
-                        if !showSearch {
-                            searchQuery = ""
-                        }
-                    }
-                }) {
-                    Image(systemName: showSearch ? "xmark.circle.fill" : "magnifyingglass")
-                        .font(.system(size: 16))
-                        .foregroundColor(showSearch ? .primary : .secondary)
-                }
-            }
-            .padding(.horizontal, 20)
-            
+        VStack(alignment: .leading, spacing: 12) {
             if exerciseProgressItems.isEmpty {
                 EmptyStateView(
                     icon: searchQuery.isEmpty ? "dumbbell.fill" : "magnifyingglass",
