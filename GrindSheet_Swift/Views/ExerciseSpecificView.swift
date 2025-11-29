@@ -12,6 +12,8 @@ struct ExerciseSpecificView: View {
     @State private var timeframe: AppViewModel.Timeframe = .oneMonth
     @State private var showLogSheet = false
     @State private var editingLog: ExerciseLog? = nil
+    @State private var logToDelete: ExerciseLog? = nil
+    @State private var showDeleteConfirmation = false
     
     // Get category for this exercise
     private var category: Category? {
@@ -93,6 +95,23 @@ struct ExerciseSpecificView: View {
             )
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
+        }
+        .alert("Delete Log", isPresented: $showDeleteConfirmation) {
+            Button("Cancel", role: .cancel) {
+                logToDelete = nil
+            }
+            Button("Delete", role: .destructive) {
+                if let log = logToDelete {
+                    Task {
+                        if let userId = authViewModel.user?.id {
+                            await appViewModel.deleteLog(id: log.id, userId: userId)
+                        }
+                    }
+                }
+                logToDelete = nil
+            }
+        } message: {
+            Text("Are you sure you want to delete this log? This action cannot be undone.")
         }
     }
     
@@ -265,30 +284,40 @@ struct ExerciseSpecificView: View {
                         .fill(Color(UIColor.secondarySystemBackground))
                 )
             } else {
-                // Log rows matching History page style
-                VStack(spacing: 0) {
-                    ForEach(Array(exerciseLogs.prefix(10).enumerated()), id: \.element.id) { index, log in
+                // Use native List for proper swipe actions
+                List {
+                    ForEach(exerciseLogs.prefix(10)) { log in
                         ExerciseDetailLogRow(
                             log: log,
-                            categoryColor: categoryColor,
-                            onEdit: {
-                                editingLog = log
-                            },
-                            onDelete: {
-                                Task {
-                                    if let userId = authViewModel.user?.id {
-                                        await appViewModel.deleteLog(id: log.id, userId: userId)
-                                    }
-                                }
-                            }
+                            categoryColor: categoryColor
                         )
-                        
-                        if index < min(exerciseLogs.count - 1, 9) {
-                            Divider()
-                                .padding(.leading, 16)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                        .listRowSeparator(.hidden)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                logToDelete = log
+                                showDeleteConfirmation = true
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                            Button {
+                                editingLog = log
+                            } label: {
+                                Label("Edit", systemImage: "pencil")
+                            }
+                            .tint(categoryColor)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            editingLog = log
                         }
                     }
                 }
+                .listStyle(.plain)
+                .scrollDisabled(true)
+                .frame(minHeight: CGFloat(min(exerciseLogs.count, 10)) * 80)
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(Color(UIColor.secondarySystemBackground))
@@ -345,125 +374,57 @@ struct StatValueCard: View {
 struct ExerciseDetailLogRow: View {
     let log: ExerciseLog
     let categoryColor: Color
-    let onEdit: () -> Void
-    let onDelete: () -> Void
-    
-    @State private var offset: CGFloat = 0
-    @State private var isShowingActions = false
     
     var body: some View {
-        ZStack(alignment: .trailing) {
-            // Action buttons background (swipe left to reveal)
-            HStack(spacing: 0) {
-                Spacer()
-                
-                // Delete button
-                Button(action: {
-                    withAnimation(.spring(response: 0.3)) {
-                        offset = 0
-                        isShowingActions = false
-                    }
-                    onDelete()
-                }) {
-                    VStack(spacing: 4) {
-                        Image(systemName: "trash")
-                            .font(.system(size: 18, weight: .medium))
-                        Text("Delete")
-                            .font(.system(size: 11, weight: .medium))
-                    }
-                    .foregroundColor(.white)
-                    .frame(width: 80)
-                    .frame(maxHeight: .infinity)
-                    .background(Color.red)
-                }
-            }
+        HStack(spacing: 14) {
+            // Category indicator
+            RoundedRectangle(cornerRadius: 2)
+                .fill(categoryColor)
+                .frame(width: 4)
             
-            // Main content - matches HistoryLogRow style
-            HStack(spacing: 14) {
-                // Category indicator
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(categoryColor)
-                    .frame(width: 4)
-                
-                VStack(alignment: .leading, spacing: 6) {
-                    // Weight and time row
-                    HStack {
-                        HStack(spacing: 4) {
-                            Text(log.weight.formatted())
-                                .font(.system(size: 18, weight: .bold, design: .rounded))
-                                .foregroundColor(categoryColor)
-                            Text("lbs")
-                                .font(.system(size: 12))
-                                .foregroundColor(.secondary)
-                        }
-                        
-                        Spacer()
-                        
-                        // Date and time
-                        Text(log.timestamp, format: .dateTime.month(.abbreviated).day())
-                            .font(.system(size: 13))
-                            .foregroundColor(.secondary)
-                        Text("•")
-                            .foregroundColor(.secondary.opacity(0.5))
-                        Text(log.timestamp, format: .dateTime.hour().minute())
-                            .font(.system(size: 13))
+            VStack(alignment: .leading, spacing: 6) {
+                // Weight and time row
+                HStack {
+                    HStack(spacing: 4) {
+                        Text(log.weight.formatted())
+                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .foregroundColor(categoryColor)
+                        Text("lbs")
+                            .font(.system(size: 12))
                             .foregroundColor(.secondary)
                     }
                     
-                    // Note (full display, not truncated)
-                    if let note = log.note, !note.isEmpty {
-                        Text(note)
-                            .font(.system(size: 14))
-                            .foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, 4)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(Color(UIColor.tertiarySystemFill))
-                            )
-                    }
+                    Spacer()
+                    
+                    // Date and time
+                    Text(log.timestamp, format: .dateTime.month(.abbreviated).day())
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                    Text("•")
+                        .foregroundColor(.secondary.opacity(0.5))
+                    Text(log.timestamp, format: .dateTime.hour().minute())
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
                 }
-            }
-            .padding(14)
-            .background(Color(UIColor.secondarySystemBackground))
-            .offset(x: offset)
-            .gesture(
-                DragGesture()
-                    .onChanged { value in
-                        let translation = value.translation.width
-                        if translation < 0 {
-                            offset = max(translation, -80)
-                        } else if isShowingActions {
-                            offset = min(0, -80 + translation)
-                        }
-                    }
-                    .onEnded { value in
-                        withAnimation(.spring(response: 0.3)) {
-                            if value.translation.width < -40 {
-                                offset = -80
-                                isShowingActions = true
-                            } else {
-                                offset = 0
-                                isShowingActions = false
-                            }
-                        }
-                    }
-            )
-            .onTapGesture {
-                if isShowingActions {
-                    withAnimation(.spring(response: 0.3)) {
-                        offset = 0
-                        isShowingActions = false
-                    }
-                } else {
-                    onEdit()
+                
+                // Note (full display, not truncated)
+                if let note = log.note, !note.isEmpty {
+                    Text(note)
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 4)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color(UIColor.tertiarySystemFill))
+                        )
                 }
             }
         }
-        .frame(minHeight: 60)
-        .clipped()
+        .padding(14)
+        .background(Color(UIColor.secondarySystemBackground))
     }
 }

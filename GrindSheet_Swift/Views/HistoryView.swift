@@ -14,6 +14,10 @@ struct HistoryView: View {
     @State private var editWeight: String = ""
     @State private var editNote: String = ""
     
+    // Delete confirmation state
+    @State private var logToDelete: ExerciseLog? = nil
+    @State private var showDeleteConfirmation = false
+    
     enum SortOrder: String, CaseIterable {
         case newest = "Newest"
         case oldest = "Oldest"
@@ -116,6 +120,23 @@ struct HistoryView: View {
                 )
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
+            }
+            .alert("Delete Log", isPresented: $showDeleteConfirmation) {
+                Button("Cancel", role: .cancel) {
+                    logToDelete = nil
+                }
+                Button("Delete", role: .destructive) {
+                    if let log = logToDelete {
+                        Task {
+                            if let userId = authViewModel.user?.id {
+                                await appViewModel.deleteLog(id: log.id, userId: userId)
+                            }
+                        }
+                    }
+                    logToDelete = nil
+                }
+            } message: {
+                Text("Are you sure you want to delete this log? This action cannot be undone.")
             }
         }
     }
@@ -221,11 +242,8 @@ struct HistoryView: View {
                         )
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) {
-                                Task {
-                                    if let userId = authViewModel.user?.id {
-                                        await appViewModel.deleteLog(id: log.id, userId: userId)
-                                    }
-                                }
+                                logToDelete = log
+                                showDeleteConfirmation = true
                             } label: {
                                 Label("Delete", systemImage: "trash")
                             }
