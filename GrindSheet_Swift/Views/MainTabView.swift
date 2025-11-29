@@ -524,6 +524,14 @@ struct AddLogSheet: View {
         
         // Create Button
         Section {
+            let createButtonColor: Color = {
+                if let category = newExerciseCategory {
+                    let index = appViewModel.categories.firstIndex(where: { $0.id == category.id }) ?? 0
+                    return Color.categoryColor(for: index)
+                }
+                return .brandTeal
+            }()
+            
             Button(action: createExercise) {
                 HStack {
                     Spacer()
@@ -543,7 +551,7 @@ struct AddLogSheet: View {
             }
             .listRowBackground(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill((newExerciseName.isEmpty || newExerciseCategory == nil) ? Color.brandTeal.opacity(0.5) : Color.brandTeal)
+                    .fill((newExerciseName.isEmpty || newExerciseCategory == nil) ? createButtonColor.opacity(0.5) : createButtonColor)
             )
             .disabled(newExerciseName.isEmpty || newExerciseCategory == nil || isCreatingExercise)
         }
