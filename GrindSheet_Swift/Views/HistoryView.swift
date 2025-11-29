@@ -364,10 +364,6 @@ struct EditLogSheet: View {
                 // Exercise header with category color accent
                 Section {
                     HStack(spacing: 12) {
-                        Circle()
-                            .fill(categoryColor)
-                            .frame(width: 10, height: 10)
-                        
                         VStack(alignment: .leading, spacing: 2) {
                             Text(exerciseName)
                                 .font(.system(size: 17, weight: .semibold))
@@ -385,7 +381,7 @@ struct EditLogSheet: View {
                             .foregroundColor(.secondary)
                     }
                     .listRowBackground(
-                        categoryColor.opacity(0.08)
+                        categoryColor.opacity(0.1)
                     )
                 }
                 
@@ -417,12 +413,21 @@ struct EditLogSheet: View {
                         .focused($focusedField, equals: .note)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(categoryColor.opacity(0.03))
             .navigationTitle("Edit Log")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button {
                         dismiss()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 14, weight: .semibold))
+                            Text("Back")
+                        }
+                        .foregroundColor(categoryColor)
                     }
                 }
                 

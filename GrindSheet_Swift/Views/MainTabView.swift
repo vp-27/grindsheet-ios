@@ -200,8 +200,8 @@ struct AddLogSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                // Mode switcher (only when not preselected)
-                if preselectedExercise == nil {
+                // Mode switcher (only when not preselected and no exercise selected)
+                if preselectedExercise == nil && selectedExercise == nil {
                     Section {
                         Picker("Mode", selection: $mode) {
                             Text("Log Workout").tag(SheetMode.log)
@@ -220,12 +220,36 @@ struct AddLogSheet: View {
                     createExerciseSections
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(
+                (selectedCategory != nil || selectedExercise != nil || preselectedExercise != nil)
+                    ? currentCategoryColor.opacity(0.03)
+                    : Color(UIColor.systemGroupedBackground)
+            )
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        isPresented = false
+                    if selectedExercise != nil && preselectedExercise == nil {
+                        // Back button to change exercise
+                        Button {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                selectedExercise = nil
+                                weight = ""
+                                note = ""
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 14, weight: .semibold))
+                                Text("Back")
+                            }
+                            .foregroundColor(currentCategoryColor)
+                        }
+                    } else {
+                        Button("Cancel") {
+                            isPresented = false
+                        }
                     }
                 }
             }
@@ -283,10 +307,6 @@ struct AddLogSheet: View {
         
         return Section {
             HStack(spacing: 12) {
-                Circle()
-                    .fill(categoryColor)
-                    .frame(width: 10, height: 10)
-                
                 VStack(alignment: .leading, spacing: 2) {
                     Text(exercise.name)
                         .font(.system(size: 17, weight: .semibold))
@@ -311,7 +331,7 @@ struct AddLogSheet: View {
                 }
             }
             .listRowBackground(
-                categoryColor.opacity(0.08)
+                categoryColor.opacity(0.1)
             )
         }
     }
