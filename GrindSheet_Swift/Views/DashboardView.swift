@@ -169,23 +169,28 @@ struct DashboardView: View {
     
     // MARK: - Header Section
     private var headerSection: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 12) {
+            // Top row: Title + Streak
+            HStack(alignment: .center) {
                 Text(progressTitle)
                     .font(.system(size: 28, weight: .bold))
                     .foregroundColor(progressTitleColor)
                 
+                Spacer()
+                
+                StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
+            }
+            
+            // Bottom row: Percentage + Timeframe picker
+            HStack(alignment: .center) {
                 if let gain = chartPercentGain {
                     Text(gain.signedPercentage)
                         .font(.system(size: 22, weight: .bold, design: .rounded))
                         .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
                 }
-            }
-            
-            Spacer()
-            
-            VStack(alignment: .trailing, spacing: 8) {
-                StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
+                
+                Spacer()
+                
                 TimeframePicker(selection: $timeframe)
             }
         }
