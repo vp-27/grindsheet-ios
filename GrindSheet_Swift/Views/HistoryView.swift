@@ -190,95 +190,99 @@ struct HistoryView: View {
         }
     }
     
+    // MARK: - Category Filter Bar
+    private var categoryFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                CategoryFilterChip(
+                    title: "All",
+                    isSelected: selectedCategory == nil,
+                    color: .primary,
+                    action: { 
+                        withAnimation(.spring(response: 0.3)) {
+                            selectedCategory = nil 
+                        }
+                    }
+                )
+                
+                ForEach(Array(appViewModel.categories.enumerated()), id: \.element.id) { index, category in
+                    CategoryFilterChip(
+                        title: category.name,
+                        isSelected: selectedCategory == category.id,
+                        color: Color.categoryColor(for: index),
+                        action: { 
+                            withAnimation(.spring(response: 0.3)) {
+                                selectedCategory = category.id 
+                            }
+                        }
+                    )
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.vertical, 8)
+    }
+    
     // MARK: - History List (Native iOS List with Swipe Actions)
     private var historyListView: some View {
-        List {
-            // Category filter as first section
-            Section {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        CategoryFilterChip(
-                            title: "All",
-                            isSelected: selectedCategory == nil,
-                            color: .primary,
-                            action: { 
-                                withAnimation(.spring(response: 0.3)) {
-                                    selectedCategory = nil 
-                                }
-                            }
-                        )
-                        
-                        ForEach(Array(appViewModel.categories.enumerated()), id: \.element.id) { index, category in
-                            CategoryFilterChip(
-                                title: category.name,
-                                isSelected: selectedCategory == category.id,
-                                color: Color.categoryColor(for: index),
-                                action: { 
-                                    withAnimation(.spring(response: 0.3)) {
-                                        selectedCategory = category.id 
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                .listRowBackground(Color.clear)
-            }
+        VStack(spacing: 0) {
+            // Category filter outside the list
+            categoryFilterBar
             
-            // Grouped logs
-            ForEach(groupedLogs, id: \.date) { group in
-                Section {
-                    ForEach(group.logs) { log in
-                        let color = getCategoryColor(for: log.exerciseId)
-                        let exerciseName = appViewModel.getExerciseName(id: log.exerciseId)
-                        let exercise = getExercise(for: log.exerciseId)
-                        
-                        HistoryLogRow(
-                            log: log,
-                            exerciseName: exerciseName,
-                            categoryColor: color,
-                            exercise: exercise
-                        )
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                logToDelete = log
-                                showDeleteConfirmation = true
-                            } label: {
-                                Label("Delete", systemImage: "trash")
+            List {
+                ForEach(groupedLogs, id: \.date) { group in
+                    Section {
+                        ForEach(group.logs) { log in
+                            let color = getCategoryColor(for: log.exerciseId)
+                            let exerciseName = appViewModel.getExerciseName(id: log.exerciseId)
+                            let exercise = getExercise(for: log.exerciseId)
+                            
+                            HistoryLogRow(
+                                log: log,
+                                exerciseName: exerciseName,
+                                categoryColor: color,
+                                exercise: exercise
+                            )
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    logToDelete = log
+                                    showDeleteConfirmation = true
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
                             }
-                        }
-                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                            Button {
+                            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                Button {
+                                    editingLog = log
+                                } label: {
+                                    Label("Edit", systemImage: "pencil")
+                                }
+                                .tint(color)
+                            }
+                            .contentShape(Rectangle())
+                            .onTapGesture {
                                 editingLog = log
-                            } label: {
-                                Label("Edit", systemImage: "pencil")
                             }
-                            .tint(color)
                         }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            editingLog = log
+                    } header: {
+                        HStack {
+                            Text(group.date.formattedRelative())
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(.primary)
+                                .textCase(nil)
+                            
+                            Spacer()
+                            
+                            Text("\(group.logs.count) workout\(group.logs.count != 1 ? "s" : "")")
+                                .font(.system(size: 12))
+                                .foregroundColor(.secondary)
                         }
+                        .padding(.vertical, 4)
                     }
-                } header: {
-                    HStack {
-                        Text(group.date.formattedRelative())
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.primary)
-                            .textCase(nil)
-                        
-                        Spacer()
-                        
-                        Text("\(group.logs.count) workout\(group.logs.count != 1 ? "s" : "")")
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.vertical, 4)
                 }
             }
+            .listStyle(.insetGrouped)
         }
-        .listStyle(.insetGrouped)
     }
 }
 
