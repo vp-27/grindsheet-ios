@@ -94,11 +94,6 @@ struct HistoryView: View {
             }
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    sortMenuButton
-                }
-            }
             .searchable(text: $searchQuery, prompt: "Search exercises...")
             .refreshable {
                 if let userId = authViewModel.user?.id {
@@ -138,22 +133,6 @@ struct HistoryView: View {
             } message: {
                 Text("Are you sure you want to delete this log? This action cannot be undone.")
             }
-        }
-    }
-    
-    // MARK: - Sort Menu Button
-    private var sortMenuButton: some View {
-        Menu {
-            Picker("Sort By", selection: $sortOrder) {
-                ForEach(SortOrder.allCases, id: \.self) { order in
-                    Label(order.rawValue, systemImage: order == .newest ? "arrow.down" : "arrow.up")
-                        .tag(order)
-                }
-            }
-        } label: {
-            Image(systemName: "arrow.up.arrow.down")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundColor(.primary)
         }
     }
     
