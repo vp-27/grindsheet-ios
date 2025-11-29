@@ -11,17 +11,32 @@ import SwiftUI
 struct GrindSheet_SwiftApp: App {
     @StateObject private var authViewModel = AuthViewModel()
     @StateObject private var appViewModel = AppViewModel()
+    @AppStorage("preferredColorScheme") private var preferredColorScheme: String = "system"
+    
+    var colorScheme: ColorScheme? {
+        switch preferredColorScheme {
+        case "light":
+            return .light
+        case "dark":
+            return .dark
+        default:
+            return nil
+        }
+    }
     
     var body: some Scene {
         WindowGroup {
-            if authViewModel.isAuthenticated {
-                MainTabView()
-                    .environmentObject(authViewModel)
-                    .environmentObject(appViewModel)
-            } else {
-                LoginView()
-                    .environmentObject(authViewModel)
+            Group {
+                if authViewModel.isAuthenticated {
+                    MainTabView()
+                        .environmentObject(authViewModel)
+                        .environmentObject(appViewModel)
+                } else {
+                    LoginView()
+                        .environmentObject(authViewModel)
+                }
             }
+            .preferredColorScheme(colorScheme)
         }
     }
 }
