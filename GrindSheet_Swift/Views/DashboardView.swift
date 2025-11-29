@@ -150,17 +150,36 @@ struct DashboardView: View {
         }
     }
     
+    // Dynamic title based on category selection
+    private var progressTitle: String {
+        if let categoryId = selectedCategoryId,
+           let category = appViewModel.categories.first(where: { $0.id == categoryId }) {
+            return "\(category.name) Progress"
+        }
+        return "Overall Progress"
+    }
+    
+    // Dynamic color based on category selection
+    private var progressTitleColor: Color {
+        if let categoryId = selectedCategoryId {
+            let index = appViewModel.categories.firstIndex { $0.id == categoryId } ?? 0
+            return Color.categoryColor(for: index)
+        }
+        return .primary
+    }
+    
     // MARK: - Header Section
     private var headerSection: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
-                if let user = authViewModel.user {
-                    Text("Welcome back,")
-                        .font(.system(size: 14))
-                        .foregroundColor(.secondary)
-                    Text(extractString(from: user.userMetadata["name"]) ?? "Lifter")
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundColor(.primary)
+                Text(progressTitle)
+                    .font(.system(size: 28, weight: .bold))
+                    .foregroundColor(progressTitleColor)
+                
+                if let gain = chartPercentGain {
+                    Text(gain.signedPercentage)
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
                 }
             }
             
@@ -175,23 +194,9 @@ struct DashboardView: View {
     // MARK: - Chart Section
     private var chartSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            // Chart Header - outside the chart card
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(selectedCategoryId == nil ? "Overall Progress" :
-                            (appViewModel.categories.first { $0.id == selectedCategoryId }?.name ?? "Progress"))
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(.primary)
-                    
-                    if let gain = chartPercentGain {
-                        Text(gain.signedPercentage)
-                            .font(.system(size: 28, weight: .bold, design: .rounded))
-                            .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
-                    }
-                }
-                
+            // Timeframe picker only
+            HStack {
                 Spacer()
-                
                 TimeframePicker(selection: $timeframe)
             }
             .padding(.horizontal, 20)
@@ -265,7 +270,7 @@ struct DashboardView: View {
                     CategoryFilterChip(
                         title: "All",
                         isSelected: selectedCategoryId == nil,
-                        color: .brandTeal,
+                        color: .primary,
                         action: {
                             withAnimation(.spring(response: 0.3)) {
                                 selectedCategoryId = nil
@@ -321,7 +326,7 @@ struct DashboardView: View {
                 }) {
                     Image(systemName: showSearch ? "xmark.circle.fill" : "magnifyingglass")
                         .font(.system(size: 16))
-                        .foregroundColor(showSearch ? .brandTeal : .secondary)
+                        .foregroundColor(showSearch ? .primary : .secondary)
                 }
             }
             .padding(.horizontal, 20)
@@ -336,10 +341,8 @@ struct DashboardView: View {
                 )
                 .padding(.horizontal, 20)
             } else {
-                LazyVGrid(columns: [
-                    GridItem(.flexible(), spacing: 12),
-                    GridItem(.flexible(), spacing: 12)
-                ], spacing: 12) {
+                // Apple Health style - single column list
+                VStack(spacing: 10) {
                     ForEach(exerciseProgressItems) { item in
                         let categoryIndex = appViewModel.categories.firstIndex { $0.id == item.exercise.categoryId } ?? 0
                         let color = Color.categoryColor(for: categoryIndex)

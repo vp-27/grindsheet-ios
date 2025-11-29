@@ -60,7 +60,7 @@ struct CategoryBadge: View {
     }
 }
 
-// MARK: - Exercise Card
+// MARK: - Exercise Card (Apple Health Style - Horizontal Row)
 struct ExerciseCard: View {
     let exerciseName: String
     let weight: Double
@@ -91,95 +91,75 @@ struct ExerciseCard: View {
     }
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Top: Exercise name + Time/Arrow
-            HStack(alignment: .top) {
+        VStack(alignment: .leading, spacing: 8) {
+            // Top row: Exercise name + PR badge + chevron
+            HStack(alignment: .center, spacing: 6) {
                 Text(exerciseName)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(categoryColor)
                     .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                
+                if isPR {
+                    Text("PR")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(hex: "f59e0b"), Color(hex: "ea580c")],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .clipShape(Capsule())
+                }
                 
                 Spacer()
                 
-                HStack(spacing: 4) {
-                    if let timestamp = timestamp {
-                        Text(timestamp.isToday ? timestamp.formattedTime() : timestamp.formattedRelative())
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                    }
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.secondary.opacity(0.6))
-                }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.secondary.opacity(0.5))
             }
             
-            // Mini Chart (if data available)
-            if let chartData = miniChartData, chartData.count > 1 {
-                MiniProgressChart(data: chartData, color: categoryColor)
-                    .frame(height: 40)
-            }
-            
-            // Bottom: Weight + Stats
-            HStack(alignment: .bottom) {
-                // Weight
+            // Bottom row: Weight + percent on left, chart on right
+            HStack(alignment: .center, spacing: 16) {
+                // Weight and percent gain
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(weight.formatted())
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(.system(size: 26, weight: .bold, design: .rounded))
                         .foregroundColor(.primary)
                     Text("lbs")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundColor(.secondary)
-                }
-                
-                Spacer()
-                
-                VStack(alignment: .trailing, spacing: 4) {
-                    if isPR {
-                        Text("PR")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [Color(hex: "f59e0b"), Color(hex: "ea580c")],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                    }
                     
                     if let gain = percentGain, gain != 0 {
                         HStack(spacing: 2) {
                             Image(systemName: gain > 0 ? "arrow.up.right" : "arrow.down.right")
-                                .font(.system(size: 10, weight: .semibold))
+                                .font(.system(size: 9, weight: .semibold))
                             Text("\(abs(gain).formatted())%")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                         }
                         .foregroundColor(gain > 0 ? .positiveGain : .negativeGain)
-                    } else if miniChartData == nil || miniChartData?.count == 1 {
-                        Text("First log")
-                            .font(.system(size: 13))
-                            .foregroundColor(.secondary)
+                        .padding(.leading, 4)
                     }
+                }
+                
+                Spacer()
+                
+                // Mini Chart on right
+                if let chartData = miniChartData, chartData.count > 1 {
+                    MiniProgressChart(data: chartData, color: categoryColor)
+                        .frame(width: 90, height: 36)
                 }
             }
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
         .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color(UIColor.secondarySystemBackground))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [categoryColor.opacity(0.08), categoryColor.opacity(0.02)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(categoryColor.opacity(0.15), lineWidth: 1)
         )
     }
 }
@@ -366,7 +346,7 @@ struct EmptyStateView: View {
                         .foregroundColor(.white)
                         .padding(.horizontal, 20)
                         .padding(.vertical, 10)
-                        .background(Color.brandTeal)
+                        .background(Color.primary)
                         .clipShape(Capsule())
                 }
             }
@@ -432,7 +412,7 @@ struct ActivityLogRow: View {
             
             Text("\(weight.formatted()) lbs")
                 .font(.system(size: 15, weight: .bold, design: .rounded))
-                .foregroundColor(.brandTeal)
+                .foregroundColor(.primary)
         }
         .padding(14)
         .background(Color(UIColor.secondarySystemBackground))
@@ -481,7 +461,7 @@ struct PRCard: View {
             
             Text("\(weight.formatted()) lbs")
                 .font(.system(size: 18, weight: .bold, design: .rounded))
-                .foregroundColor(.brandTeal)
+                .foregroundColor(.primary)
         }
         .padding(14)
         .background(Color(UIColor.secondarySystemBackground))
@@ -529,7 +509,7 @@ struct SectionHeader: View {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 12, weight: .medium))
                     }
-                    .foregroundColor(.brandTeal)
+                    .foregroundColor(.secondary)
                 }
             }
         }

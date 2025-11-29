@@ -81,7 +81,7 @@ struct MainTabView: View {
                     }
                     .tag(Tab.settings)
             }
-            .tint(.brandTeal)
+            .tint(.primary)
             .onChange(of: selectedTab) { oldValue, newValue in
                 // If spacer tab is somehow selected, revert to previous
                 if newValue == .spacer {
@@ -225,7 +225,7 @@ struct AddLogSheet: View {
                     Button("Cancel") {
                         isPresented = false
                     }
-                    .foregroundColor(.brandTeal)
+                    .foregroundColor(.primary)
                 }
             }
             .onAppear {
