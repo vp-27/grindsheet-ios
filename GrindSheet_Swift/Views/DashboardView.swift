@@ -87,20 +87,6 @@ struct DashboardView: View {
         return items.sorted { $0.lastLogTimestamp > $1.lastLogTimestamp }
     }
     
-    // Weekly category completion
-    var weeklyCategories: [(category: Category, isCompleted: Bool, color: Color)] {
-        let now = Date()
-        let startOfWeek = Calendar.current.date(from: Calendar.current.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now)) ?? now
-        
-        return appViewModel.categories.enumerated().map { index, category in
-            let categoryExercises = appViewModel.exercises.filter { $0.categoryId == category.id }.map { $0.id }
-            let hasActivity = appViewModel.exerciseLogs.contains { log in
-                categoryExercises.contains(log.exerciseId) && log.timestamp >= startOfWeek
-            }
-            return (category, hasActivity, Color.categoryColor(for: index))
-        }
-    }
-    
     // Chart percentage gain - works for both overall progress and category-specific views
     var chartPercentGain: Double? {
         if selectedCategoryId == nil {
@@ -145,10 +131,6 @@ struct DashboardView: View {
                     
                     // Progress Chart
                     chartSection
-                    
-                    // Weekly Focus
-                    weeklyFocusSection
-                        .padding(.top, 4)
                     
                     // Category Filter
                     categoryFilterSection
@@ -257,31 +239,6 @@ struct DashboardView: View {
                     RoundedRectangle(cornerRadius: 16)
                         .fill(Color(UIColor.secondarySystemBackground))
                 )
-                .padding(.horizontal, 20)
-            }
-        }
-    }
-    
-    // MARK: - Weekly Focus Section
-    private var weeklyFocusSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Weekly Focus")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.secondary)
-                .textCase(.uppercase)
-                .padding(.horizontal, 20)
-            
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 16) {
-                    ForEach(weeklyCategories, id: \.category.id) { item in
-                        WeeklyCircle(
-                            categoryName: item.category.name,
-                            color: item.color,
-                            isCompleted: item.isCompleted,
-                            hasWarning: false
-                        )
-                    }
-                }
                 .padding(.horizontal, 20)
             }
         }

@@ -310,18 +310,12 @@ struct ScrubbableMultiLineChart: View {
     
     var body: some View {
         VStack(spacing: 8) {
-            // Scrub tooltip
-            if let point = selectedDataPoint, let values = point.categoryValues {
-                scrubTooltip(date: point.date, values: values)
-                    .transition(.opacity.combined(with: .scale(scale: 0.95)))
-                    .animation(.easeInOut(duration: 0.1), value: point.id)
-            }
-            
-            // Chart with overlay for scrubbing
+            // Chart
             chartWithScrubbing
             
-            // Custom Legend (hidden when scrubbing since tooltip shows values)
-            if !isScrubbing {
+            // Below chart: either tooltip (when scrubbing) or legend (when not)
+            ZStack {
+                // Custom Legend - fades out when scrubbing
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
                         ForEach(allSeries, id: \.self) { series in
@@ -339,19 +333,28 @@ struct ScrubbableMultiLineChart: View {
                         }
                     }
                 }
+                .opacity(isScrubbing ? 0 : 1)
+                
+                // Tooltip - appears when scrubbing
+                if let point = selectedDataPoint, let values = point.categoryValues {
+                    scrubTooltip(date: point.date, values: values)
+                        .transition(.opacity)
+                        .animation(.easeInOut(duration: 0.1), value: point.id)
+                }
             }
+            .frame(minHeight: 24)
         }
         .animation(.easeInOut(duration: 0.15), value: isScrubbing)
     }
     
-    // MARK: - Scrub Tooltip
+    // MARK: - Scrub Tooltip (Vertical, detailed)
     private func scrubTooltip(date: Date, values: [String: Double]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             // Date header
             Text(date, format: .dateTime.month(.abbreviated).day().year())
                 .font(.caption)
-                .fontWeight(.medium)
-                .foregroundColor(.secondary)
+                .fontWeight(.semibold)
+                .foregroundColor(.primary)
             
             // Values for each series
             ForEach(values.sorted(by: { $0.key < $1.key }), id: \.key) { series, value in
@@ -375,12 +378,12 @@ struct ScrubbableMultiLineChart: View {
             }
         }
         .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 12)
                 .fill(.ultraThinMaterial)
                 .shadow(color: .black.opacity(0.1), radius: 8, y: 4)
         )
-        .padding(.horizontal, 4)
     }
     
     // Find the closest data point to an x position
