@@ -63,9 +63,6 @@ struct ExerciseSpecificView: View {
                 // Stats Card
                 statsSection
                 
-                // Log Button
-                logButton
-                
                 // Recent History
                 historySection
             }
@@ -74,7 +71,16 @@ struct ExerciseSpecificView: View {
         }
         .background(Color(UIColor.systemBackground))
         .navigationTitle(exercise.name)
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(action: { showLogSheet = true }) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundColor(categoryColor)
+                }
+            }
+        }
         .sheet(isPresented: $showLogSheet) {
             AddLogSheet(isPresented: $showLogSheet, preselectedExercise: exercise)
                 .environmentObject(appViewModel)
@@ -237,26 +243,6 @@ struct ExerciseSpecificView: View {
                 color: .orange,
                 icon: "trophy.fill"
             )
-        }
-    }
-    
-    // MARK: - Log Button
-    private var logButton: some View {
-        Button(action: { showLogSheet = true }) {
-            HStack(spacing: 8) {
-                Image(systemName: "plus.circle.fill")
-                    .font(.system(size: 18))
-                Text("Log New Weight")
-                    .font(.system(size: 17, weight: .semibold))
-            }
-            .foregroundColor(.black)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 16)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(categoryColor)
-            )
-            .shadow(color: categoryColor.opacity(0.3), radius: 12, x: 0, y: 6)
         }
     }
     
