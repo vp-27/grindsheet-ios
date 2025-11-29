@@ -235,10 +235,6 @@ struct DashboardView: View {
                     .frame(height: 240)
                 }
                 .padding(16)
-                .background(
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(Color(UIColor.secondarySystemBackground))
-                )
                 .padding(.horizontal, 20)
             }
         }
