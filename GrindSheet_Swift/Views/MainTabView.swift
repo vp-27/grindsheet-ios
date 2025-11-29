@@ -185,39 +185,41 @@ struct AddLogSheet: View {
         return appViewModel.exercises.filter { $0.categoryId == category.id }
     }
     
+    // Get current category color
+    private var currentCategoryColor: Color {
+        if let exercise = preselectedExercise ?? selectedExercise {
+            let index = appViewModel.categories.firstIndex(where: { $0.id == exercise.categoryId }) ?? 0
+            return Color.categoryColor(for: index)
+        } else if let category = selectedCategory {
+            let index = appViewModel.categories.firstIndex(where: { $0.id == category.id }) ?? 0
+            return Color.categoryColor(for: index)
+        }
+        return .brandTeal
+    }
+    
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 24) {
-                    // Mode switcher (only when not preselected)
-                    if preselectedExercise == nil {
-                        modeSwitcher
-                    }
-                    
-                    switch mode {
-                    case .log:
-                        // Quick Log Card (if exercise is preselected)
-                        if let exercise = preselectedExercise ?? selectedExercise {
-                            quickLogCard(for: exercise)
-                        } else {
-                            // Category Selection
-                            categorySelectionSection
-                            
-                            // Exercise Selection
-                            if selectedCategory != nil {
-                                exerciseSelectionSection
-                            }
+            Form {
+                // Mode switcher (only when not preselected)
+                if preselectedExercise == nil {
+                    Section {
+                        Picker("Mode", selection: $mode) {
+                            Text("Log Workout").tag(SheetMode.log)
+                            Text("Create Exercise").tag(SheetMode.createExercise)
                         }
-                        
-                    case .createExercise:
-                        createExerciseSection
+                        .pickerStyle(.segmented)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
                     }
-                    
-                    Spacer(minLength: 100)
                 }
-                .padding(.top, 20)
+                
+                switch mode {
+                case .log:
+                    logWorkoutSections
+                case .createExercise:
+                    createExerciseSections
+                }
             }
-            .background(Color(UIColor.systemBackground))
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -225,7 +227,6 @@ struct AddLogSheet: View {
                     Button("Cancel") {
                         isPresented = false
                     }
-                    .foregroundColor(.primary)
                 }
             }
             .onAppear {
@@ -249,108 +250,283 @@ struct AddLogSheet: View {
         }
     }
     
-    // MARK: - Mode Switcher
-    private var modeSwitcher: some View {
-        Picker("Mode", selection: $mode) {
-            Text("Log Workout").tag(SheetMode.log)
-            Text("Create Exercise").tag(SheetMode.createExercise)
+    // MARK: - Log Workout Sections
+    @ViewBuilder
+    private var logWorkoutSections: some View {
+        // Show exercise header if already selected
+        if let exercise = preselectedExercise ?? selectedExercise {
+            exerciseHeaderSection(for: exercise)
+            weightInputFormSection
+            noteInputSection
+            submitButtonSection
+        } else {
+            // Category Selection
+            categorySelectionFormSection
+            
+            // Exercise Selection
+            if selectedCategory != nil {
+                exerciseSelectionFormSection
+            }
         }
-        .pickerStyle(.segmented)
-        .padding(.horizontal, 20)
     }
     
-    // MARK: - Create Exercise Section
-    private var createExerciseSection: some View {
-        VStack(spacing: 24) {
-            // Category Selection for new exercise
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Category")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.secondary)
-                    .textCase(.uppercase)
-                    .padding(.horizontal, 20)
+    // MARK: - Exercise Header Section (with category color)
+    private func exerciseHeaderSection(for exercise: Exercise) -> some View {
+        let categoryIndex = appViewModel.categories.firstIndex(where: { $0.id == exercise.categoryId }) ?? 0
+        let categoryColor = Color.categoryColor(for: categoryIndex)
+        let categoryName = appViewModel.getCategoryName(id: exercise.categoryId)
+        
+        let lastLog = appViewModel.exerciseLogs
+            .filter { $0.exerciseId == exercise.id }
+            .sorted { $0.timestamp > $1.timestamp }
+            .first
+        
+        return Section {
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(categoryColor)
+                    .frame(width: 10, height: 10)
                 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(Array(appViewModel.categories.enumerated()), id: \.element.id) { index, category in
-                            let color = Color.categoryColor(for: index)
-                            CategoryFilterChip(
-                                title: category.name,
-                                isSelected: newExerciseCategory?.id == category.id,
-                                color: color
-                            ) {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                    newExerciseCategory = category
-                                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(exercise.name)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(categoryColor)
+                    
+                    Text(categoryName)
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+                
+                if let lastLog = lastLog {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("Last")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                        Text("\(lastLog.weight.formatted()) lbs")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.primary)
+                    }
+                }
+            }
+            .listRowBackground(
+                categoryColor.opacity(0.08)
+            )
+        }
+    }
+    
+    // MARK: - Category Selection Form Section
+    private var categorySelectionFormSection: some View {
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Array(appViewModel.categories.enumerated()), id: \.element.id) { index, category in
+                        let color = Color.categoryColor(for: index)
+                        CategoryFilterChip(
+                            title: category.name,
+                            isSelected: selectedCategory?.id == category.id,
+                            color: color
+                        ) {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                selectedCategory = category
+                                selectedExercise = nil
                             }
                         }
                     }
-                    .padding(.horizontal, 20)
+                }
+                .padding(.vertical, 4)
+            }
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+        } header: {
+            Text("Category")
+        }
+    }
+    
+    // MARK: - Exercise Selection Form Section
+    private var exerciseSelectionFormSection: some View {
+        let categoryIndex = appViewModel.categories.firstIndex(where: { $0.id == selectedCategory?.id }) ?? 0
+        let categoryColor = Color.categoryColor(for: categoryIndex)
+        
+        return Section {
+            if filteredExercises.isEmpty {
+                HStack {
+                    Spacer()
+                    VStack(spacing: 12) {
+                        Image(systemName: "dumbbell")
+                            .font(.system(size: 28))
+                            .foregroundColor(.secondary.opacity(0.5))
+                        Text("No exercises in this category")
+                            .font(.system(size: 14))
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.vertical, 24)
+                    Spacer()
+                }
+            } else {
+                ForEach(filteredExercises) { exercise in
+                    Button {
+                        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                        impactFeedback.impactOccurred()
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                            selectedExercise = exercise
+                        }
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(exercise.name)
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundColor(.primary)
+                                
+                                if let description = exercise.description, !description.isEmpty {
+                                    Text(description)
+                                        .font(.system(size: 13))
+                                        .foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            
+                            Spacer()
+                            
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(categoryColor.opacity(0.6))
+                        }
+                    }
                 }
             }
-            
-            // Exercise Name
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Exercise Name")
-                    .font(.system(size: 13, weight: .semibold))
+        } header: {
+            Text("Exercise")
+        }
+    }
+    
+    // MARK: - Weight Input Form Section
+    private var weightInputFormSection: some View {
+        Section {
+            HStack {
+                Text("Weight")
                     .foregroundColor(.secondary)
-                    .textCase(.uppercase)
-                
-                TextField("e.g., Incline Bench Press", text: $newExerciseName)
-                    .font(.system(size: 16))
-                    .padding(16)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color(UIColor.secondarySystemBackground))
-                    )
+                Spacer()
+                HStack(spacing: 4) {
+                    TextField("0", text: $weight)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .frame(width: 100)
+                    Text("lbs")
+                        .foregroundColor(.secondary)
+                }
             }
-            .padding(.horizontal, 20)
-            
-            // Exercise Description (Optional)
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Description (Optional)")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.secondary)
-                    .textCase(.uppercase)
-                
-                TextField("Brief description or notes", text: $newExerciseDescription)
-                    .font(.system(size: 16))
-                    .padding(16)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color(UIColor.secondarySystemBackground))
-                    )
+        } header: {
+            Text("Weight")
+        }
+    }
+    
+    // MARK: - Note Input Section
+    private var noteInputSection: some View {
+        Section("Note") {
+            TextField("How did it feel?", text: $note, axis: .vertical)
+                .lineLimit(3...6)
+        }
+    }
+    
+    // MARK: - Submit Button Section
+    private var submitButtonSection: some View {
+        Section {
+            Button(action: submitLog) {
+                HStack {
+                    Spacer()
+                    if isSubmitting {
+                        ProgressView()
+                            .progressViewStyle(CircularProgressViewStyle())
+                    } else {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 18))
+                        Text("Log Workout")
+                            .font(.system(size: 17, weight: .semibold))
+                    }
+                    Spacer()
+                }
+                .foregroundColor(.white)
+                .padding(.vertical, 4)
             }
-            .padding(.horizontal, 20)
-            
-            // Create Button
+            .listRowBackground(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(weight.isEmpty ? currentCategoryColor.opacity(0.5) : currentCategoryColor)
+            )
+            .disabled(weight.isEmpty || isSubmitting)
+        }
+    }
+    
+    // MARK: - Create Exercise Sections
+    @ViewBuilder
+    private var createExerciseSections: some View {
+        // Category Selection for new exercise
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Array(appViewModel.categories.enumerated()), id: \.element.id) { index, category in
+                        let color = Color.categoryColor(for: index)
+                        CategoryFilterChip(
+                            title: category.name,
+                            isSelected: newExerciseCategory?.id == category.id,
+                            color: color
+                        ) {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                newExerciseCategory = category
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+        } header: {
+            Text("Category")
+        }
+        
+        // Exercise Name
+        Section {
+            TextField("e.g., Incline Bench Press", text: $newExerciseName)
+        } header: {
+            Text("Exercise Name")
+        }
+        
+        // Exercise Description (Optional)
+        Section {
+            TextField("Brief description or notes", text: $newExerciseDescription, axis: .vertical)
+                .lineLimit(2...4)
+        } header: {
+            Text("Description")
+        } footer: {
+            Text("Optional - Add any notes about this exercise")
+        }
+        
+        // Create Button
+        Section {
             Button(action: createExercise) {
-                HStack(spacing: 8) {
+                HStack {
+                    Spacer()
                     if isCreatingExercise {
                         ProgressView()
-                            .progressViewStyle(CircularProgressViewStyle(tint: .black))
+                            .progressViewStyle(CircularProgressViewStyle())
                     } else {
                         Image(systemName: "plus.circle.fill")
                             .font(.system(size: 18))
                         Text("Create Exercise")
                             .font(.system(size: 17, weight: .semibold))
                     }
+                    Spacer()
                 }
-                .foregroundColor(.black)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 18)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color.brandTeal)
-                )
-                .shadow(color: Color.brandTeal.opacity(0.3), radius: 12, x: 0, y: 6)
+                .foregroundColor(.white)
+                .padding(.vertical, 4)
             }
+            .listRowBackground(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill((newExerciseName.isEmpty || newExerciseCategory == nil) ? Color.brandTeal.opacity(0.5) : Color.brandTeal)
+            )
             .disabled(newExerciseName.isEmpty || newExerciseCategory == nil || isCreatingExercise)
-            .opacity(newExerciseName.isEmpty || newExerciseCategory == nil ? 0.5 : 1)
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
         }
-        .transition(.opacity.combined(with: .move(edge: .trailing)))
     }
     
     // MARK: - Create Exercise Action
@@ -388,215 +564,6 @@ struct AddLogSheet: View {
                 }
             }
         }
-    }
-    
-    // MARK: - Category Selection Section
-    private var categorySelectionSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Category")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
-                .textCase(.uppercase)
-                .padding(.horizontal, 20)
-            
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(Array(appViewModel.categories.enumerated()), id: \.element.id) { index, category in
-                        let color = Color.categoryColor(for: index)
-                        CategoryFilterChip(
-                            title: category.name,
-                            isSelected: selectedCategory?.id == category.id,
-                            color: color
-                        ) {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                selectedCategory = category
-                                selectedExercise = nil
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 20)
-            }
-        }
-    }
-    
-    // MARK: - Exercise Selection Section
-    private var exerciseSelectionSection: some View {
-        let categoryIndex = appViewModel.categories.firstIndex(where: { $0.id == selectedCategory?.id }) ?? 0
-        let categoryColor = Color.categoryColor(for: categoryIndex)
-        
-        return VStack(alignment: .leading, spacing: 12) {
-            Text("Exercise")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
-                .textCase(.uppercase)
-                .padding(.horizontal, 20)
-            
-            if filteredExercises.isEmpty {
-                VStack(spacing: 16) {
-                    Image(systemName: "dumbbell")
-                        .font(.system(size: 36))
-                        .foregroundColor(.secondary.opacity(0.5))
-                    
-                    Text("No exercises in this category")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 32)
-            } else {
-                LazyVGrid(columns: [
-                    GridItem(.flexible(), spacing: 10),
-                    GridItem(.flexible(), spacing: 10)
-                ], spacing: 10) {
-                    ForEach(filteredExercises) { exercise in
-                        ExerciseSelectionCard(
-                            exercise: exercise,
-                            isSelected: selectedExercise?.id == exercise.id,
-                            color: categoryColor
-                        ) {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                selectedExercise = exercise
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 20)
-            }
-            
-            // Weight & Note Input (shown after exercise selected)
-            if selectedExercise != nil {
-                weightInputSection(color: categoryColor)
-            }
-        }
-        .transition(.opacity.combined(with: .move(edge: .bottom)))
-    }
-    
-    // MARK: - Quick Log Card
-    private func quickLogCard(for exercise: Exercise) -> some View {
-        let categoryIndex = appViewModel.categories.firstIndex(where: { $0.id == exercise.categoryId }) ?? 0
-        let categoryColor = Color.categoryColor(for: categoryIndex)
-        let categoryName = appViewModel.getCategoryName(id: exercise.categoryId)
-        
-        let lastLog = appViewModel.exerciseLogs
-            .filter { $0.exerciseId == exercise.id }
-            .sorted { $0.timestamp > $1.timestamp }
-            .first
-        
-        return VStack(spacing: 20) {
-            VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(categoryColor)
-                        .frame(width: 10, height: 10)
-                    Text(categoryName)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(categoryColor)
-                }
-                
-                Text(exercise.name)
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundColor(.primary)
-                    .multilineTextAlignment(.center)
-                
-                if let lastLog = lastLog {
-                    Text("Last: \(lastLog.weight.formatted()) lbs")
-                        .font(.system(size: 14))
-                        .foregroundColor(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 24)
-            .background(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(Color(UIColor.secondarySystemBackground))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [categoryColor.opacity(0.1), categoryColor.opacity(0.02)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                    )
-            )
-            .padding(.horizontal, 20)
-            
-            weightInputSection(color: categoryColor)
-        }
-    }
-    
-    // MARK: - Weight Input Section
-    private func weightInputSection(color: Color) -> some View {
-        VStack(spacing: 20) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Weight")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.secondary)
-                    .textCase(.uppercase)
-                
-                HStack(spacing: 12) {
-                    TextField("0", text: $weight)
-                        .font(.system(size: 40, weight: .bold, design: .rounded))
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 20)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(Color(UIColor.secondarySystemBackground))
-                        )
-                    
-                    Text("lbs")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .frame(width: 50)
-                }
-            }
-            
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Note (Optional)")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.secondary)
-                    .textCase(.uppercase)
-                
-                TextField("How did it feel?", text: $note)
-                    .font(.system(size: 16))
-                    .padding(16)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color(UIColor.secondarySystemBackground))
-                    )
-            }
-            
-            Button(action: submitLog) {
-                HStack(spacing: 8) {
-                    if isSubmitting {
-                        ProgressView()
-                            .progressViewStyle(CircularProgressViewStyle(tint: .black))
-                    } else {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 18))
-                        Text("Log Workout")
-                            .font(.system(size: 17, weight: .semibold))
-                    }
-                }
-                .foregroundColor(.black)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 18)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(color)
-                )
-                .shadow(color: color.opacity(0.3), radius: 12, x: 0, y: 6)
-            }
-            .disabled(weight.isEmpty || isSubmitting)
-            .opacity(weight.isEmpty ? 0.5 : 1)
-            .padding(.top, 8)
-        }
-        .padding(.horizontal, 20)
-        .transition(.opacity.combined(with: .move(edge: .bottom)))
     }
     
     // MARK: - Actions
@@ -650,59 +617,4 @@ struct AddLogSheet: View {
     }
 }
 
-// MARK: - Exercise Selection Card
-struct ExerciseSelectionCard: View {
-    let exercise: Exercise
-    let isSelected: Bool
-    let color: Color
-    let action: () -> Void
-    
-    var body: some View {
-        Button(action: {
-            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-            impactFeedback.impactOccurred()
-            action()
-        }) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(exercise.name)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(isSelected ? .white : .primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                
-                if let description = exercise.description, !description.isEmpty {
-                    Text(description)
-                        .font(.system(size: 11))
-                        .foregroundColor(isSelected ? .white.opacity(0.7) : .secondary)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(isSelected ? color : Color(UIColor.secondarySystemBackground))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(isSelected ? Color.clear : color.opacity(0.2), lineWidth: 1)
-            )
-            .overlay(
-                Group {
-                    if isSelected {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(4)
-                            .background(Circle().fill(Color.white.opacity(0.3)))
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(8)
-            )
-        }
-        .buttonStyle(.plain)
-        .scaleEffect(isSelected ? 0.98 : 1)
-        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: isSelected)
-    }
-}
+

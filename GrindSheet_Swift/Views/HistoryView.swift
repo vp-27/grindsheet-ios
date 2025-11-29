@@ -361,44 +361,58 @@ struct EditLogSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                // Exercise header with category color accent
                 Section {
-                    HStack {
-                        Text("Exercise")
-                            .foregroundColor(.secondary)
+                    HStack(spacing: 12) {
+                        Circle()
+                            .fill(categoryColor)
+                            .frame(width: 10, height: 10)
+                        
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(exerciseName)
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundColor(categoryColor)
+                            
+                            Text(log.timestamp, format: .dateTime.weekday(.wide).month(.abbreviated).day())
+                                .font(.system(size: 13))
+                                .foregroundColor(.secondary)
+                        }
+                        
                         Spacer()
-                        Text(exerciseName)
-                            .foregroundColor(.primary)
-                    }
-                    
-                    HStack {
-                        Text("Date")
-                            .foregroundColor(.secondary)
-                        Spacer()
-                        Text(log.timestamp, format: .dateTime.month().day().year())
-                            .foregroundColor(.primary)
-                    }
-                    
-                    HStack {
-                        Text("Time")
-                            .foregroundColor(.secondary)
-                        Spacer()
+                        
                         Text(log.timestamp, format: .dateTime.hour().minute())
-                            .foregroundColor(.primary)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.secondary)
                     }
+                    .listRowBackground(
+                        categoryColor.opacity(0.08)
+                    )
                 }
                 
-                Section("Weight") {
+                Section {
                     HStack {
-                        TextField("Weight", text: $weight)
-                            .keyboardType(.decimalPad)
-                            .focused($focusedField, equals: .weight)
-                        Text("lbs")
+                        Text("Weight")
                             .foregroundColor(.secondary)
+                        Spacer()
+                        HStack(spacing: 4) {
+                            TextField("0", text: $weight)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                                .focused($focusedField, equals: .weight)
+                                .frame(width: 80)
+                            Text("lbs")
+                                .foregroundColor(.secondary)
+                        }
                     }
+                } header: {
+                    Text("Weight")
+                } footer: {
+                    Text("Enter your weight for this exercise")
                 }
                 
                 Section("Note") {
-                    TextField("Add a note about this workout...", text: $note, axis: .vertical)
+                    TextField("How did it feel?", text: $note, axis: .vertical)
                         .lineLimit(3...6)
                         .focused($focusedField, equals: .note)
                 }
@@ -415,12 +429,15 @@ struct EditLogSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         if let weightValue = Double(weight) {
+                            let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+                            impactFeedback.impactOccurred()
                             onSave(weightValue, note.isEmpty ? nil : note)
                             dismiss()
                         }
                     }
                     .disabled(Double(weight) == nil)
                     .fontWeight(.semibold)
+                    .foregroundColor(categoryColor)
                 }
             }
         }
