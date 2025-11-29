@@ -116,18 +116,21 @@ struct DashboardView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 20) {
+                LazyVStack(alignment: .leading, spacing: 24) {
                     // Header
                     headerSection
+                        .padding(.top, 8)
                     
                     // Progress Chart
                     chartSection
                     
                     // Weekly Focus
                     weeklyFocusSection
+                        .padding(.top, 4)
                     
                     // Category Filter
                     categoryFilterSection
+                        .padding(.top, 8)
                     
                     // Exercise Grid
                     exerciseGridSection
@@ -167,8 +170,8 @@ struct DashboardView: View {
     
     // MARK: - Chart Section
     private var chartSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Chart Header
+        VStack(alignment: .leading, spacing: 16) {
+            // Chart Header - outside the chart card
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(selectedCategoryId == nil ? "Overall Progress" :
@@ -206,14 +209,21 @@ struct DashboardView: View {
                 )
                 .padding(.horizontal, 20)
             } else {
-                ProgressChart(
-                    data: chartData,
-                    yAxisLabel: selectedCategoryId == nil ? "Gain %" : "Weight (lbs)",
-                    isPercentage: selectedCategoryId == nil,
-                    categoryColors: categoryColors
+                VStack {
+                    ProgressChart(
+                        data: chartData,
+                        yAxisLabel: selectedCategoryId == nil ? "Gain %" : "Weight (lbs)",
+                        isPercentage: selectedCategoryId == nil,
+                        categoryColors: categoryColors
+                    )
+                    .frame(height: 240)
+                }
+                .padding(16)
+                .background(
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(Color(UIColor.secondarySystemBackground))
                 )
-                .frame(height: 220)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 20)
             }
         }
     }
@@ -347,7 +357,7 @@ struct DashboardView: View {
                         let categoryIndex = appViewModel.categories.firstIndex { $0.id == item.exercise.categoryId } ?? 0
                         let color = Color.categoryColor(for: categoryIndex)
                         
-                        NavigationLink(destination: ExerciseDetailView()) {
+                        NavigationLink(destination: ExerciseSpecificView(exercise: item.exercise)) {
                             ExerciseCard(
                                 exerciseName: item.exercise.name,
                                 weight: item.currentWeight,

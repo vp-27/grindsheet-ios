@@ -208,12 +208,8 @@ struct ProgressChart: View {
                 }
             }
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color(UIColor.secondarySystemBackground))
-                .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 4)
-        )
+        .padding(.vertical, 12)
+        .padding(.horizontal, 4)
     }
     
     private func calculateTrend() -> Double? {
