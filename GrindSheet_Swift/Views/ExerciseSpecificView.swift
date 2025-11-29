@@ -265,10 +265,10 @@ struct ExerciseSpecificView: View {
                         .fill(Color(UIColor.secondarySystemBackground))
                 )
             } else {
-                // Native List with swipe actions
+                // Log rows matching History page style
                 VStack(spacing: 0) {
                     ForEach(Array(exerciseLogs.prefix(10).enumerated()), id: \.element.id) { index, log in
-                        ExerciseLogRowEnhanced(
+                        ExerciseDetailLogRow(
                             log: log,
                             categoryColor: categoryColor,
                             onEdit: {
@@ -285,7 +285,7 @@ struct ExerciseSpecificView: View {
                         
                         if index < min(exerciseLogs.count - 1, 9) {
                             Divider()
-                                .padding(.leading, 58)
+                                .padding(.leading, 16)
                         }
                     }
                 }
@@ -293,6 +293,7 @@ struct ExerciseSpecificView: View {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(Color(UIColor.secondarySystemBackground))
                 )
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
     }
@@ -340,8 +341,8 @@ struct StatValueCard: View {
     }
 }
 
-// MARK: - Enhanced Exercise Log Row with Swipe Actions
-struct ExerciseLogRowEnhanced: View {
+// MARK: - Exercise Detail Log Row (consistent with History page)
+struct ExerciseDetailLogRow: View {
     let log: ExerciseLog
     let categoryColor: Color
     let onEdit: () -> Void
@@ -352,24 +353,9 @@ struct ExerciseLogRowEnhanced: View {
     
     var body: some View {
         ZStack(alignment: .trailing) {
-            // Action buttons background
+            // Action buttons background (swipe left to reveal)
             HStack(spacing: 0) {
                 Spacer()
-                
-                // Edit button
-                Button(action: {
-                    withAnimation(.spring(response: 0.3)) {
-                        offset = 0
-                        isShowingActions = false
-                    }
-                    onEdit()
-                }) {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.white)
-                        .frame(width: 60, height: 70)
-                        .background(categoryColor)
-                }
                 
                 // Delete button
                 Button(action: {
@@ -379,54 +365,65 @@ struct ExerciseLogRowEnhanced: View {
                     }
                     onDelete()
                 }) {
-                    Image(systemName: "trash")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.white)
-                        .frame(width: 60, height: 70)
-                        .background(Color.red)
+                    VStack(spacing: 4) {
+                        Image(systemName: "trash")
+                            .font(.system(size: 18, weight: .medium))
+                        Text("Delete")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundColor(.white)
+                    .frame(width: 80)
+                    .frame(maxHeight: .infinity)
+                    .background(Color.red)
                 }
             }
             
-            // Main content
+            // Main content - matches HistoryLogRow style
             HStack(spacing: 14) {
-                // Date indicator
-                VStack(spacing: 2) {
-                    Text(log.timestamp, format: .dateTime.day())
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundColor(.primary)
-                    Text(log.timestamp, format: .dateTime.month(.abbreviated))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
-                .frame(width: 44)
-                
-                // Divider
-                Rectangle()
+                // Category indicator
+                RoundedRectangle(cornerRadius: 2)
                     .fill(categoryColor)
-                    .frame(width: 3)
-                    .clipShape(Capsule())
+                    .frame(width: 4)
                 
-                // Details
                 VStack(alignment: .leading, spacing: 6) {
+                    // Weight and time row
                     HStack {
-                        Text("\(log.weight, specifier: "%.0f") lbs")
-                            .font(.system(size: 17, weight: .bold, design: .rounded))
-                            .foregroundColor(.primary)
+                        HStack(spacing: 4) {
+                            Text(log.weight.formatted())
+                                .font(.system(size: 18, weight: .bold, design: .rounded))
+                                .foregroundColor(categoryColor)
+                            Text("lbs")
+                                .font(.system(size: 12))
+                                .foregroundColor(.secondary)
+                        }
                         
                         Spacer()
                         
+                        // Date and time
+                        Text(log.timestamp, format: .dateTime.month(.abbreviated).day())
+                            .font(.system(size: 13))
+                            .foregroundColor(.secondary)
+                        Text("•")
+                            .foregroundColor(.secondary.opacity(0.5))
                         Text(log.timestamp, format: .dateTime.hour().minute())
-                            .font(.system(size: 12))
+                            .font(.system(size: 13))
                             .foregroundColor(.secondary)
                     }
                     
-                    // Note - FULL display, not truncated
+                    // Note (full display, not truncated)
                     if let note = log.note, !note.isEmpty {
                         Text(note)
                             .font(.system(size: 14))
                             .foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, 2)
+                            .padding(.top, 4)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(Color(UIColor.tertiarySystemFill))
+                            )
                     }
                 }
             }
@@ -438,15 +435,15 @@ struct ExerciseLogRowEnhanced: View {
                     .onChanged { value in
                         let translation = value.translation.width
                         if translation < 0 {
-                            offset = max(translation, -120)
+                            offset = max(translation, -80)
                         } else if isShowingActions {
-                            offset = min(0, -120 + translation)
+                            offset = min(0, -80 + translation)
                         }
                     }
                     .onEnded { value in
                         withAnimation(.spring(response: 0.3)) {
-                            if value.translation.width < -60 {
-                                offset = -120
+                            if value.translation.width < -40 {
+                                offset = -80
                                 isShowingActions = true
                             } else {
                                 offset = 0
@@ -466,6 +463,7 @@ struct ExerciseLogRowEnhanced: View {
                 }
             }
         }
+        .frame(minHeight: 60)
         .clipped()
     }
 }

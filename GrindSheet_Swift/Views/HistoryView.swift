@@ -79,11 +79,7 @@ struct HistoryView: View {
     
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                // Category Filter Pills
-                categoryFilterSection
-                
-                // Content
+            Group {
                 if appViewModel.exerciseLogs.isEmpty {
                     emptyStateView
                 } else if groupedLogs.isEmpty {
@@ -92,7 +88,6 @@ struct HistoryView: View {
                     historyListView
                 }
             }
-            .background(Color(UIColor.systemBackground))
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -122,41 +117,6 @@ struct HistoryView: View {
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
             }
-        }
-    }
-    
-    // MARK: - Category Filter Section
-    private var categoryFilterSection: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                // All filter
-                CategoryFilterChip(
-                    title: "All",
-                    isSelected: selectedCategory == nil,
-                    color: .brandTeal,
-                    action: { 
-                        withAnimation(.spring(response: 0.3)) {
-                            selectedCategory = nil 
-                        }
-                    }
-                )
-                
-                // Category filters
-                ForEach(Array(appViewModel.categories.enumerated()), id: \.element.id) { index, category in
-                    CategoryFilterChip(
-                        title: category.name,
-                        isSelected: selectedCategory == category.id,
-                        color: Color.categoryColor(for: index),
-                        action: { 
-                            withAnimation(.spring(response: 0.3)) {
-                                selectedCategory = category.id 
-                            }
-                        }
-                    )
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
         }
     }
     
@@ -212,6 +172,40 @@ struct HistoryView: View {
     // MARK: - History List (Native iOS List with Swipe Actions)
     private var historyListView: some View {
         List {
+            // Category filter as first section
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        CategoryFilterChip(
+                            title: "All",
+                            isSelected: selectedCategory == nil,
+                            color: .brandTeal,
+                            action: { 
+                                withAnimation(.spring(response: 0.3)) {
+                                    selectedCategory = nil 
+                                }
+                            }
+                        )
+                        
+                        ForEach(Array(appViewModel.categories.enumerated()), id: \.element.id) { index, category in
+                            CategoryFilterChip(
+                                title: category.name,
+                                isSelected: selectedCategory == category.id,
+                                color: Color.categoryColor(for: index),
+                                action: { 
+                                    withAnimation(.spring(response: 0.3)) {
+                                        selectedCategory = category.id 
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                .listRowBackground(Color.clear)
+            }
+            
+            // Grouped logs
             ForEach(groupedLogs, id: \.date) { group in
                 Section {
                     ForEach(group.logs) { log in
@@ -416,15 +410,6 @@ struct EditLogSheet: View {
                     }
                     .disabled(Double(weight) == nil)
                     .fontWeight(.semibold)
-                }
-                
-                ToolbarItem(placement: .keyboard) {
-                    HStack {
-                        Spacer()
-                        Button("Done") {
-                            focusedField = nil
-                        }
-                    }
                 }
             }
         }
