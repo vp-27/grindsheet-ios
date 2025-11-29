@@ -1,16 +1,18 @@
 import SwiftUI
 import Auth
 
-enum Tab: Int, CaseIterable {
+enum Tab: Int {
     case dashboard = 0
     case history = 1
-    case compete = 2
-    case settings = 3
+    case spacer = 2  // Invisible spacer for center button
+    case compete = 3
+    case settings = 4
     
     var icon: String {
         switch self {
         case .dashboard: return "chart.line.uptrend.xyaxis"
         case .history: return "clock.arrow.circlepath"
+        case .spacer: return "circle.fill" // Invisible placeholder
         case .compete: return "trophy"
         case .settings: return "gearshape"
         }
@@ -20,6 +22,7 @@ enum Tab: Int, CaseIterable {
         switch self {
         case .dashboard: return "chart.line.uptrend.xyaxis"
         case .history: return "clock.arrow.circlepath"
+        case .spacer: return "circle.fill"
         case .compete: return "trophy.fill"
         case .settings: return "gearshape.fill"
         }
@@ -29,6 +32,7 @@ enum Tab: Int, CaseIterable {
         switch self {
         case .dashboard: return "Progress"
         case .history: return "History"
+        case .spacer: return ""
         case .compete: return "Compete"
         case .settings: return "Settings"
         }
@@ -38,14 +42,13 @@ enum Tab: Int, CaseIterable {
 struct MainTabView: View {
     @EnvironmentObject var appViewModel: AppViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
-    @Environment(\.colorScheme) var colorScheme
     
     @State private var selectedTab: Tab = .dashboard
     @State private var showAddLogSheet = false
     
     var body: some View {
         ZStack(alignment: .bottom) {
-            // Native TabView
+            // Native TabView with 5 tabs (center is invisible spacer)
             TabView(selection: $selectedTab) {
                 DashboardView()
                     .tabItem {
@@ -58,6 +61,13 @@ struct MainTabView: View {
                         Label(Tab.history.label, systemImage: selectedTab == .history ? Tab.history.selectedIcon : Tab.history.icon)
                     }
                     .tag(Tab.history)
+                
+                // Invisible spacer tab - creates gap for custom button
+                Color.clear
+                    .tabItem {
+                        Text("") // Empty to create space
+                    }
+                    .tag(Tab.spacer)
                 
                 TournamentView()
                     .tabItem {
@@ -72,13 +82,17 @@ struct MainTabView: View {
                     .tag(Tab.settings)
             }
             .tint(.brandTeal)
+            .onChange(of: selectedTab) { oldValue, newValue in
+                // If spacer tab is somehow selected, revert to previous
+                if newValue == .spacer {
+                    selectedTab = oldValue
+                }
+            }
             
-            // Floating Add Button (overlaid)
-            floatingAddButton
-                .padding(.bottom, 60) // Position above tab bar
+            // Custom center add button - positioned to look like part of tab bar
+            centerAddButton
         }
         .onAppear {
-            // Customize tab bar appearance
             let appearance = UITabBarAppearance()
             appearance.configureWithDefaultBackground()
             UITabBar.appearance().standardAppearance = appearance
@@ -98,36 +112,35 @@ struct MainTabView: View {
         }
     }
     
-    // MARK: - Floating Add Button
-    private var floatingAddButton: some View {
+    // MARK: - Center Add Button (looks like it's in the tab bar)
+    private var centerAddButton: some View {
         Button(action: {
             let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
             impactFeedback.impactOccurred()
             showAddLogSheet = true
         }) {
             ZStack {
-                // Shadow circle
                 Circle()
                     .fill(Color.brandTeal)
-                    .frame(width: 60, height: 60)
-                    .shadow(color: Color.brandTeal.opacity(0.4), radius: 12, x: 0, y: 6)
+                    .frame(width: 50, height: 50)
+                    .shadow(color: Color.brandTeal.opacity(0.3), radius: 6, x: 0, y: 3)
                 
-                // Plus icon
                 Image(systemName: "plus")
-                    .font(.system(size: 24, weight: .semibold))
+                    .font(.system(size: 22, weight: .semibold))
                     .foregroundColor(.black)
             }
         }
-        .buttonStyle(ScaleButtonStyle())
+        .buttonStyle(AddButtonPressStyle())
+        .offset(y: 5) // Align with tab bar items
     }
 }
 
-// MARK: - Scale Button Style
-struct ScaleButtonStyle: ButtonStyle {
+// MARK: - Add Button Press Style
+struct AddButtonPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.9 : 1.0)
-            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.92 : 1.0)
+            .animation(.spring(response: 0.2, dampingFraction: 0.7), value: configuration.isPressed)
     }
 }
 
