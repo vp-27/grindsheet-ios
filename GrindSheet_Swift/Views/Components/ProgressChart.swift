@@ -311,38 +311,40 @@ struct ScrubbableMultiLineChart: View {
     
     var body: some View {
         VStack(spacing: 8) {
-            // Chart
-            chartWithScrubbing
-            
-            // Below chart: either tooltip (when scrubbing) or legend (when not)
-            ZStack {
-                // Custom Legend - fades out when scrubbing
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        ForEach(allSeries, id: \.self) { series in
-                            if let color = categoryColors[series] {
-                                HStack(spacing: 6) {
-                                    Circle()
-                                        .fill(color)
-                                        .frame(width: 8, height: 8)
-                                    Text(series)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                        .lineLimit(1)
-                                }
-                            }
-                        }
-                    }
-                }
-                .opacity(isScrubbing ? 0 : 1)
+            // Chart with tooltip overlay
+            ZStack(alignment: .bottom) {
+                chartWithScrubbing
                 
-                // Tooltip - appears when scrubbing
+                // Tooltip - appears when scrubbing, positioned at bottom of chart
                 if let point = selectedDataPoint, let values = point.categoryValues {
                     scrubTooltip(date: point.date, values: values)
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 40) // Position above x-axis
                         .transition(.opacity)
                         .animation(.easeInOut(duration: 0.1), value: point.id)
                 }
             }
+            .zIndex(100) // Ensure tooltip appears above other elements
+            
+            // Legend - below chart (hidden when scrubbing)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(allSeries, id: \.self) { series in
+                        if let color = categoryColors[series] {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(color)
+                                    .frame(width: 8, height: 8)
+                                Text(series)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                }
+            }
+            .opacity(isScrubbing ? 0 : 1)
             .frame(minHeight: 24)
         }
         .animation(.easeInOut(duration: 0.15), value: isScrubbing)
