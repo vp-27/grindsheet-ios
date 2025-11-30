@@ -33,7 +33,7 @@ enum Tab: Int {
         case .dashboard: return "Progress"
         case .history: return "History"
         case .spacer: return ""
-        case .compete: return "Compete"
+        case .compete: return "Records"
         case .settings: return "Settings"
         }
     }
