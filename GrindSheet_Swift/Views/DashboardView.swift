@@ -224,67 +224,35 @@ struct DashboardView: View {
                 .frame(height: 0.5)
                 .padding(.vertical, 4)
             
-            // Series values
-            if isOverallView {
-                // Overall view: horizontal scroll with colored chips (categories)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(activeValues, id: \.key) { series, value in
-                            let seriesColor = colorForSeries(series)
-                            HStack(spacing: 8) {
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(seriesColor)
-                                    .frame(width: 4, height: 32)
-                                
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(series)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                        .lineLimit(1)
-                                    Text("\(value, specifier: "%.1f")%")
-                                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                                        .foregroundColor(seriesColor)
-                                }
-                            }
-                            .padding(.vertical, 8)
-                            .padding(.leading, 4)
-                            .padding(.trailing, 12)
-                            .background(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .fill(seriesColor.opacity(0.1))
-                            )
+            // Series values - consistent chip design for both views
+            let columns = [
+                GridItem(.flexible(), spacing: 8),
+                GridItem(.flexible(), spacing: 8)
+            ]
+            
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(activeValues, id: \.key) { series, value in
+                    let seriesColor = colorForSeries(series)
+                    HStack(spacing: 6) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(series)
+                                .font(.caption2)
+                                .fontWeight(.medium)
+                                .foregroundColor(seriesColor)
+                                .lineLimit(1)
+                            Text(isOverallView ? "\(value, specifier: "%.1f")%" : "\(value, specifier: "%.0f") lbs")
+                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                .foregroundColor(.primary)
                         }
+                        
+                        Spacer()
                     }
-                }
-            } else {
-                // Category view: clean grid without individual colors
-                let columns = [
-                    GridItem(.flexible(), spacing: 8),
-                    GridItem(.flexible(), spacing: 8)
-                ]
-                
-                LazyVGrid(columns: columns, spacing: 8) {
-                    ForEach(activeValues, id: \.key) { series, value in
-                        HStack(spacing: 6) {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(series)
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
-                                    .lineLimit(1)
-                                Text("\(value, specifier: "%.0f") lbs")
-                                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                                    .foregroundColor(.primary)
-                            }
-                            
-                            Spacer()
-                        }
-                        .padding(.vertical, 8)
-                        .padding(.horizontal, 10)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(Color(UIColor.tertiarySystemBackground))
-                        )
-                    }
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(seriesColor.opacity(0.12))
+                    )
                 }
             }
         }
