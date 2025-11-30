@@ -554,7 +554,10 @@ struct TournamentView: View {
             
             let maxWeight = maxLog.weight
             let tiedLogs = logsForExercise.filter { $0.weight == maxWeight }
-            let tiedUsers = tiedLogs.compactMap { log in allUsers.first(where: { $0.id == log.userId }) }
+            
+            // Get unique user IDs who have the max weight
+            let uniqueUserIds = Set(tiedLogs.map { $0.userId })
+            let tiedUsers = uniqueUserIds.compactMap { userId in allUsers.first(where: { $0.id == userId }) }
             
             let category = appViewModel.categories.first(where: { $0.id == exercise.categoryId })
             let categoryIndex = appViewModel.categories.firstIndex(where: { $0.id == exercise.categoryId })
