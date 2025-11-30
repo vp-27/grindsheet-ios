@@ -397,16 +397,14 @@ struct ScrubbableMultiLineChart: View {
                     .foregroundStyle(seriesColor)
                     .interpolationMethod(.catmullRom)
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                }
-                
-                // Add end point marker for each series (only when not scrubbing)
-                if !isScrubbing, let lastPoint = seriesData.last {
+                    
+                    // Dot touch points for each data point (matching exercise-specific view)
                     PointMark(
-                        x: .value("Date", lastPoint.date),
-                        y: .value("Value", lastPoint.value)
+                        x: .value("Date", point.date),
+                        y: .value("Value", point.value)
                     )
                     .foregroundStyle(seriesColor)
-                    .symbolSize(30)
+                    .symbolSize(isScrubbing ? 20 : 35)
                 }
             }
             

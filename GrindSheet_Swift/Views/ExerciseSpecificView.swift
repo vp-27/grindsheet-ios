@@ -266,9 +266,9 @@ struct ExerciseSpecificView: View {
                                             }
                                             if let point = closest {
                                                 if selectedChartPoint?.id != point.id {
-                                                    // Haptic feedback when changing points
-                                                    let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-                                                    impactFeedback.impactOccurred()
+                                                    // Haptic feedback when changing points (matching dashboard)
+                                                    let selectionFeedback = UISelectionFeedbackGenerator()
+                                                    selectionFeedback.selectionChanged()
                                                 }
                                                 selectedChartPoint = point
                                             }
