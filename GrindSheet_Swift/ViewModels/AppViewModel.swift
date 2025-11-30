@@ -232,6 +232,8 @@ class AppViewModel: ObservableObject {
         
         // Group by date (ignoring time) - track max weight per exercise per date
         var logsByDate: [Date: [String: Double]] = [:]
+        // Track which exercises were actually logged on each date (not forward-filled)
+        var activeExercisesByDate: [Date: Set<String>] = [:]
         
         for log in filteredLogs {
             let date = Calendar.current.startOfDay(for: log.timestamp)
@@ -239,11 +241,15 @@ class AppViewModel: ObservableObject {
             
             if logsByDate[date] == nil {
                 logsByDate[date] = [:]
+                activeExercisesByDate[date] = []
             }
             
             // Track max weight for this exercise on this date
             let currentMax = logsByDate[date]?[exerciseName] ?? 0
             logsByDate[date]?[exerciseName] = max(currentMax, log.weight)
+            
+            // Mark this exercise as actually logged on this date
+            activeExercisesByDate[date]?.insert(exerciseName)
         }
         
         // If timeframe has a cutoff and there's data before it, backfill from last log before cutoff
@@ -257,10 +263,12 @@ class AppViewModel: ObservableObject {
                     let syntheticDate = Calendar.current.startOfDay(for: cutoffDate)
                     if logsByDate[syntheticDate] == nil {
                         logsByDate[syntheticDate] = [:]
+                        activeExercisesByDate[syntheticDate] = []
                     }
                     // Only add if no value exists for this exercise on this date
                     if logsByDate[syntheticDate]?[exerciseName] == nil {
                         logsByDate[syntheticDate]?[exerciseName] = lastBeforeCutoff.weight
+                        // Note: NOT adding to activeExercisesByDate since this is backfilled
                     }
                 }
             }
@@ -282,6 +290,7 @@ class AppViewModel: ObservableObject {
                         logsByDate[currentDate] = [:]
                     }
                     logsByDate[currentDate]?[exerciseName] = previousValue
+                    // Note: NOT adding to activeExercisesByDate since this is forward-filled
                 }
             }
         }
@@ -291,7 +300,8 @@ class AppViewModel: ObservableObject {
                 date: date,
                 weight: nil,
                 percentGain: nil,
-                categoryValues: logsByDate[date]
+                categoryValues: logsByDate[date],
+                activeSeriesOnDate: activeExercisesByDate[date]
             )
         }
     }

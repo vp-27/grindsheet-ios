@@ -14,6 +14,7 @@ struct ChartScrubData: Equatable {
     let date: Date
     let values: [String: Double] // Series name -> value
     let percentageGain: Double? // Calculated percentage from start to this point
+    let activeSeriesOnDate: Set<String>? // Which series were actually logged (not forward-filled)
     
     static func == (lhs: ChartScrubData, rhs: ChartScrubData) -> Bool {
         lhs.date == rhs.date
@@ -489,7 +490,8 @@ struct ScrubbableMultiLineChart: View {
                                         scrubData = ChartScrubData(
                                             date: closest.date,
                                             values: values,
-                                            percentageGain: calculatePercentageGain(to: closest)
+                                            percentageGain: calculatePercentageGain(to: closest),
+                                            activeSeriesOnDate: closest.activeSeriesOnDate
                                         )
                                     }
                                 }

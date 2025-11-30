@@ -19,4 +19,14 @@ struct ProgressChartDataPoint: Identifiable {
     let percentGain: Double?
     // For multi-line charts (categories)
     let categoryValues: [String: Double]?
+    // Track which series were actually logged on this date (vs forward-filled)
+    let activeSeriesOnDate: Set<String>?
+    
+    init(date: Date, weight: Double?, percentGain: Double?, categoryValues: [String: Double]?, activeSeriesOnDate: Set<String>? = nil) {
+        self.date = date
+        self.weight = weight
+        self.percentGain = percentGain
+        self.categoryValues = categoryValues
+        self.activeSeriesOnDate = activeSeriesOnDate
+    }
 }

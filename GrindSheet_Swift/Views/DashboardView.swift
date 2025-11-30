@@ -164,8 +164,33 @@ struct DashboardView: View {
     // MARK: - Scrub Tooltip Overlay
     private func scrubTooltipOverlay(scrubData: ChartScrubData) -> some View {
         let isOverallView = selectedCategoryId == nil
-        // Filter to only show series that have actual values (exercises done that day)
-        let activeValues = scrubData.values.filter { $0.value > 0 }.sorted(by: { $0.key < $1.key })
+        
+        // Filter to only show series that were actually logged on this date
+        let activeValues: [(key: String, value: Double)] = {
+            if isOverallView {
+                // Overall view: show all categories with values > 0
+                return scrubData.values.filter { $0.value > 0 }.sorted(by: { $0.key < $1.key })
+            } else {
+                // Category view: only show exercises actually logged on this date
+                if let activeSeries = scrubData.activeSeriesOnDate {
+                    return scrubData.values
+                        .filter { activeSeries.contains($0.key) }
+                        .sorted(by: { $0.key < $1.key })
+                } else {
+                    // Fallback if no active series info
+                    return scrubData.values.filter { $0.value > 0 }.sorted(by: { $0.key < $1.key })
+                }
+            }
+        }()
+        
+        // Get category color for title when in category view
+        let categoryTitleColor: Color = {
+            if let categoryId = selectedCategoryId,
+               let index = appViewModel.categories.firstIndex(where: { $0.id == categoryId }) {
+                return Color.categoryColor(for: index)
+            }
+            return .primary
+        }()
         
         return VStack(alignment: .leading, spacing: isOverallView ? 12 : 10) {
             // Top row: Date + Percentage gain
@@ -176,7 +201,7 @@ struct DashboardView: View {
                         .foregroundColor(.secondary)
                     Text(scrubData.date, format: .dateTime.month(.abbreviated).day())
                         .font(.system(size: isOverallView ? 28 : 24, weight: .bold))
-                        .foregroundColor(.primary)
+                        .foregroundColor(isOverallView ? .primary : categoryTitleColor)
                 }
                 
                 Spacer()
@@ -201,7 +226,7 @@ struct DashboardView: View {
             
             // Series values
             if isOverallView {
-                // Overall view: horizontal scroll with enhanced chips
+                // Overall view: horizontal scroll with colored chips (categories)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(activeValues, id: \.key) { series, value in
@@ -232,7 +257,7 @@ struct DashboardView: View {
                     }
                 }
             } else {
-                // Category view: flexible grid that adapts to content
+                // Category view: clean grid without individual colors
                 let columns = [
                     GridItem(.flexible(), spacing: 8),
                     GridItem(.flexible(), spacing: 8)
@@ -240,12 +265,7 @@ struct DashboardView: View {
                 
                 LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(activeValues, id: \.key) { series, value in
-                        let seriesColor = colorForSeries(series)
                         HStack(spacing: 6) {
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(seriesColor)
-                                .frame(width: 3, height: 28)
-                            
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(series)
                                     .font(.caption2)
@@ -253,16 +273,16 @@ struct DashboardView: View {
                                     .lineLimit(1)
                                 Text("\(value, specifier: "%.0f") lbs")
                                     .font(.system(size: 14, weight: .bold, design: .rounded))
-                                    .foregroundColor(seriesColor)
+                                    .foregroundColor(.primary)
                             }
                             
                             Spacer()
                         }
-                        .padding(.vertical, 6)
-                        .padding(.horizontal, 8)
+                        .padding(.vertical, 8)
+                        .padding(.horizontal, 10)
                         .background(
                             RoundedRectangle(cornerRadius: 8)
-                                .fill(seriesColor.opacity(0.08))
+                                .fill(Color(UIColor.tertiarySystemBackground))
                         )
                     }
                 }
