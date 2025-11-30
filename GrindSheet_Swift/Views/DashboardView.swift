@@ -387,56 +387,36 @@ struct DashboardView: View {
     // MARK: - Category Filter Section
     private var categoryFilterSection: some View {
         VStack(spacing: 12) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    // All button
-                    CategoryFilterChip(
-                        title: "All",
-                        isSelected: selectedCategoryId == nil,
-                        color: .primary,
-                        action: {
-                            withAnimation(.spring(response: 0.3)) {
-                                selectedCategoryId = nil
-                            }
-                        }
-                    )
-                    
-                    // Category buttons
-                    ForEach(Array(appViewModel.categories.enumerated()), id: \.element.id) { index, category in
-                        CategoryFilterChip(
-                            title: category.name,
-                            isSelected: selectedCategoryId == category.id,
-                            color: Color.categoryColor(for: index),
-                            action: {
-                                withAnimation(.spring(response: 0.3)) {
-                                    selectedCategoryId = category.id
-                                }
-                            }
-                        )
-                    }
-                    
-                    // Divider
-                    Rectangle()
-                        .fill(Color(UIColor.separator))
-                        .frame(width: 1, height: 24)
-                    
-                    // History quick action
-                    NavigationLink(destination: HistoryView()) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "clock.fill")
-                                .font(.system(size: 14))
-                            Text("History")
-                                .font(.system(size: 14, weight: .medium))
-                        }
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color(UIColor.tertiarySystemBackground))
-                        .clipShape(Capsule())
-                    }
-                }
-                .padding(.horizontal, 20)
+            // Unified scrollable segment picker (iOS native style with colors)
+            let categoryItems: [ScrollableSegmentPicker<UUID>.SegmentItem] = appViewModel.categories.enumerated().map { index, category in
+                ScrollableSegmentPicker<UUID>.SegmentItem(
+                    id: category.id,
+                    title: category.name,
+                    color: Color.categoryColor(for: index)
+                )
             }
+            
+            HStack(spacing: 12) {
+                ScrollableSegmentPicker<UUID>(
+                    items: categoryItems,
+                    selection: $selectedCategoryId,
+                    showAllOption: true,
+                    allOptionTitle: "All"
+                )
+                
+                // History quick action
+                NavigationLink(destination: HistoryView()) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .frame(width: 36, height: 36)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color(UIColor.secondarySystemBackground))
+                        )
+                }
+            }
+            .padding(.horizontal, 20)
             
             // Search bar
             SearchBar(text: $searchQuery, placeholder: "Search exercises...")

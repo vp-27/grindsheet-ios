@@ -255,7 +255,7 @@ struct StreakBadge: View {
     }
 }
 
-// MARK: - Category Filter Chip
+// MARK: - Category Filter Chip (Legacy - use ScrollableSegmentPicker for new implementations)
 struct CategoryFilterChip: View {
     let title: String
     let isSelected: Bool
@@ -295,6 +295,147 @@ struct CategoryFilterChip: View {
                 .animation(.spring(response: 0.3), value: isSelected)
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Scrollable Segment Picker (iOS 26 Native Style with Colors)
+/// A horizontally scrollable segmented picker that mimics iOS 26 native style
+/// but supports individual colors per segment and more items than a standard segmented control
+struct ScrollableSegmentPicker<T: Hashable>: View {
+    let items: [SegmentItem<T>]
+    @Binding var selection: T?
+    var showAllOption: Bool = false
+    var allOptionTitle: String = "All"
+    
+    @Environment(\.colorScheme) var colorScheme
+    @Namespace private var animation
+    
+    struct SegmentItem<T: Hashable>: Identifiable {
+        let id: T
+        let title: String
+        let color: Color
+        
+        init(id: T, title: String, color: Color = .primary) {
+            self.id = id
+            self.title = title
+            self.color = color
+        }
+    }
+    
+    private var selectedColor: Color {
+        if selection == nil {
+            return colorScheme == .dark ? .white : .black
+        }
+        return items.first { $0.id == selection }?.color ?? .primary
+    }
+    
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    // "All" option if enabled
+                    if showAllOption {
+                        segmentButton(
+                            id: nil,
+                            title: allOptionTitle,
+                            color: colorScheme == .dark ? .white : .black,
+                            isSelected: selection == nil
+                        )
+                        .id("all")
+                    }
+                    
+                    // Individual segments
+                    ForEach(items) { item in
+                        segmentButton(
+                            id: item.id,
+                            title: item.title,
+                            color: item.color,
+                            isSelected: selection == item.id
+                        )
+                        .id(item.id)
+                    }
+                }
+                .padding(.horizontal, 5)
+                .padding(.vertical, 5)
+                .background(
+                    Capsule()
+                        .fill(Color(UIColor.secondarySystemBackground))
+                )
+            }
+            .onChange(of: selection) { _, newValue in
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                    if let newValue = newValue {
+                        proxy.scrollTo(newValue, anchor: .center)
+                    } else if showAllOption {
+                        proxy.scrollTo("all", anchor: .center)
+                    }
+                }
+            }
+        }
+    }
+    
+    private func segmentButton(id: T?, title: String, color: Color, isSelected: Bool) -> some View {
+        Button {
+            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+            impactFeedback.impactOccurred()
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                selection = id
+            }
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                .foregroundColor(isSelected ? selectedTextColor(for: color) : color)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background {
+                    if isSelected {
+                        Capsule()
+                            .fill(color)
+                            .matchedGeometryEffect(id: "selectedSegment", in: animation)
+                            .shadow(color: color.opacity(0.3), radius: 4, y: 2)
+                    } else {
+                        Capsule()
+                            .fill(color.opacity(0.12))
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+    }
+    
+    private func selectedTextColor(for color: Color) -> Color {
+        // For light colors, use dark text; for dark colors, use white
+        if color == .primary || color == .white {
+            return colorScheme == .dark ? .black : .white
+        }
+        return .white
+    }
+}
+
+// MARK: - Compact Category Picker (For Forms/Sheets - iOS Segmented Style)
+/// A more compact version for use in forms and sheets
+struct CompactCategoryPicker: View {
+    let categories: [Category]
+    @Binding var selectedCategory: Category?
+    var categoryColors: (Int) -> Color = { Color.categoryColor(for: $0) }
+    
+    var body: some View {
+        let items: [ScrollableSegmentPicker<UUID>.SegmentItem] = categories.enumerated().map { index, category in
+            ScrollableSegmentPicker<UUID>.SegmentItem(
+                id: category.id,
+                title: category.name,
+                color: categoryColors(index)
+            )
+        }
+        
+        ScrollableSegmentPicker<UUID>(
+            items: items,
+            selection: Binding(
+                get: { selectedCategory?.id },
+                set: { newId in
+                    selectedCategory = categories.first { $0.id == newId }
+                }
+            )
+        )
     }
 }
 

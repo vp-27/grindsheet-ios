@@ -171,34 +171,21 @@ struct HistoryView: View {
     
     // MARK: - Category Filter Bar
     private var categoryFilterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                CategoryFilterChip(
-                    title: "All",
-                    isSelected: selectedCategory == nil,
-                    color: .primary,
-                    action: { 
-                        withAnimation(.spring(response: 0.3)) {
-                            selectedCategory = nil 
-                        }
-                    }
-                )
-                
-                ForEach(Array(appViewModel.categories.enumerated()), id: \.element.id) { index, category in
-                    CategoryFilterChip(
-                        title: category.name,
-                        isSelected: selectedCategory == category.id,
-                        color: Color.categoryColor(for: index),
-                        action: { 
-                            withAnimation(.spring(response: 0.3)) {
-                                selectedCategory = category.id 
-                            }
-                        }
-                    )
-                }
-            }
-            .padding(.horizontal, 16)
+        let categoryItems: [ScrollableSegmentPicker<UUID>.SegmentItem] = appViewModel.categories.enumerated().map { index, category in
+            ScrollableSegmentPicker<UUID>.SegmentItem(
+                id: category.id,
+                title: category.name,
+                color: Color.categoryColor(for: index)
+            )
         }
+        
+        return ScrollableSegmentPicker<UUID>(
+            items: categoryItems,
+            selection: $selectedCategory,
+            showAllOption: true,
+            allOptionTitle: "All"
+        )
+        .padding(.horizontal, 16)
         .padding(.vertical, 8)
     }
     

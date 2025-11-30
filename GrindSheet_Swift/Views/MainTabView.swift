@@ -339,24 +339,26 @@ struct AddLogSheet: View {
     // MARK: - Category Selection Form Section
     private var categorySelectionFormSection: some View {
         Section {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(Array(appViewModel.categories.enumerated()), id: \.element.id) { index, category in
-                        let color = Color.categoryColor(for: index)
-                        CategoryFilterChip(
-                            title: category.name,
-                            isSelected: selectedCategory?.id == category.id,
-                            color: color
-                        ) {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                selectedCategory = category
-                                selectedExercise = nil
-                            }
+            let categoryItems: [ScrollableSegmentPicker<UUID>.SegmentItem] = appViewModel.categories.enumerated().map { index, category in
+                ScrollableSegmentPicker<UUID>.SegmentItem(
+                    id: category.id,
+                    title: category.name,
+                    color: Color.categoryColor(for: index)
+                )
+            }
+            
+            ScrollableSegmentPicker<UUID>(
+                items: categoryItems,
+                selection: Binding(
+                    get: { selectedCategory?.id },
+                    set: { newId in
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                            selectedCategory = appViewModel.categories.first { $0.id == newId }
+                            selectedExercise = nil
                         }
                     }
-                }
-                .padding(.vertical, 4)
-            }
+                )
+            )
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
         } header: {
             Text("Category")
@@ -483,23 +485,25 @@ struct AddLogSheet: View {
     private var createExerciseSections: some View {
         // Category Selection for new exercise
         Section {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(Array(appViewModel.categories.enumerated()), id: \.element.id) { index, category in
-                        let color = Color.categoryColor(for: index)
-                        CategoryFilterChip(
-                            title: category.name,
-                            isSelected: newExerciseCategory?.id == category.id,
-                            color: color
-                        ) {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                newExerciseCategory = category
-                            }
+            let categoryItems: [ScrollableSegmentPicker<UUID>.SegmentItem] = appViewModel.categories.enumerated().map { index, category in
+                ScrollableSegmentPicker<UUID>.SegmentItem(
+                    id: category.id,
+                    title: category.name,
+                    color: Color.categoryColor(for: index)
+                )
+            }
+            
+            ScrollableSegmentPicker<UUID>(
+                items: categoryItems,
+                selection: Binding(
+                    get: { newExerciseCategory?.id },
+                    set: { newId in
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                            newExerciseCategory = appViewModel.categories.first { $0.id == newId }
                         }
                     }
-                }
-                .padding(.vertical, 4)
-            }
+                )
+            )
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
         } header: {
             Text("Category")

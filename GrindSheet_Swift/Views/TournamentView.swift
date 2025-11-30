@@ -203,35 +203,20 @@ struct TournamentView: View {
     // MARK: - Category Filter Section
     private var categoryFilterSection: some View {
         VStack(spacing: 12) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    // All button
-                    CategoryFilterChip(
-                        title: "All",
-                        isSelected: selectedCategoryId == nil,
-                        color: .primary,
-                        action: {
-                            withAnimation(.spring(response: 0.3)) {
-                                selectedCategoryId = nil
-                            }
-                        }
-                    )
-                    
-                    // Category buttons
-                    ForEach(Array(appViewModel.categories.enumerated()), id: \.element.id) { index, category in
-                        CategoryFilterChip(
-                            title: category.name,
-                            isSelected: selectedCategoryId == category.id,
-                            color: Color.categoryColor(for: index),
-                            action: {
-                                withAnimation(.spring(response: 0.3)) {
-                                    selectedCategoryId = category.id
-                                }
-                            }
-                        )
-                    }
-                }
+            let categoryItems: [ScrollableSegmentPicker<UUID>.SegmentItem] = appViewModel.categories.enumerated().map { index, category in
+                ScrollableSegmentPicker<UUID>.SegmentItem(
+                    id: category.id,
+                    title: category.name,
+                    color: Color.categoryColor(for: index)
+                )
             }
+            
+            ScrollableSegmentPicker<UUID>(
+                items: categoryItems,
+                selection: $selectedCategoryId,
+                showAllOption: true,
+                allOptionTitle: "All"
+            )
             
             // Search bar
             SearchBar(text: $searchQuery, placeholder: "Search exercises or users...")
