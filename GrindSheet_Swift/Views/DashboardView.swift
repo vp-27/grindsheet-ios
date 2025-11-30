@@ -165,51 +165,89 @@ struct DashboardView: View {
     
     // MARK: - Scrub Tooltip Overlay
     private func scrubTooltipOverlay(scrubData: ChartScrubData) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let isOverallView = selectedCategoryId == nil
+        // Filter to only show series that have actual values (exercises done that day)
+        let activeValues = scrubData.values.filter { $0.value > 0 }.sorted(by: { $0.key < $1.key })
+        
+        return VStack(alignment: .leading, spacing: isOverallView ? 12 : 8) {
             // Top row: Date + Percentage gain
             HStack(alignment: .center) {
-                Text(scrubData.date, format: .dateTime.month(.wide).day().year())
-                    .font(.system(size: 28, weight: .bold))
+                Text(scrubData.date, format: .dateTime.month(.abbreviated).day())
+                    .font(.system(size: isOverallView ? 28 : 22, weight: .bold))
                     .foregroundColor(.primary)
                 
                 Spacer()
                 
                 if let gain = scrubData.percentageGain {
                     Text(gain.signedPercentage)
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .font(.system(size: isOverallView ? 22 : 18, weight: .bold, design: .rounded))
                         .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
                 }
             }
             
-            // Series values in a scrollable horizontal list
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 16) {
-                    ForEach(scrubData.values.sorted(by: { $0.key < $1.key }), id: \.key) { series, value in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(colorForSeries(series))
-                                    .frame(width: 8, height: 8)
-                                Text(series)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                                    .lineLimit(1)
+            // Series values - compact grid for category view, horizontal scroll for overall
+            if isOverallView {
+                // Overall view: horizontal scroll with larger chips
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(activeValues, id: \.key) { series, value in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 6) {
+                                    Circle()
+                                        .fill(colorForSeries(series))
+                                        .frame(width: 8, height: 8)
+                                    Text(series)
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Text("\(value, specifier: "%.1f")%")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundColor(.primary)
                             }
-                            Text(selectedCategoryId == nil ? "\(value, specifier: "%.1f")%" : "\(value, specifier: "%.0f") lbs")
-                                .font(.system(size: 16, weight: .semibold))
+                            .padding(.vertical, 8)
+                            .padding(.horizontal, 12)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(Color(UIColor.tertiarySystemBackground))
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Category view: compact 2-column grid
+                let columns = [
+                    GridItem(.flexible(), spacing: 8),
+                    GridItem(.flexible(), spacing: 8)
+                ]
+                
+                LazyVGrid(columns: columns, spacing: 6) {
+                    ForEach(activeValues, id: \.key) { series, value in
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(colorForSeries(series))
+                                .frame(width: 6, height: 6)
+                            Text(series)
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                            Spacer()
+                            Text("\(value, specifier: "%.0f")")
+                                .font(.caption)
+                                .fontWeight(.semibold)
                                 .foregroundColor(.primary)
                         }
-                        .padding(.vertical, 8)
-                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .padding(.horizontal, 8)
                         .background(
-                            RoundedRectangle(cornerRadius: 10)
+                            RoundedRectangle(cornerRadius: 6)
                                 .fill(Color(UIColor.tertiarySystemBackground))
                         )
                     }
                 }
             }
         }
-        .padding(20)
+        .padding(isOverallView ? 20 : 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16)
