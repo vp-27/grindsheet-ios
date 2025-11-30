@@ -357,9 +357,10 @@ struct AddLogSheet: View {
                             selectedExercise = nil
                         }
                     }
-                )
+                ),
+                showBackground: false
             )
-            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
         } header: {
             Text("Category")
         }
@@ -502,9 +503,10 @@ struct AddLogSheet: View {
                             newExerciseCategory = appViewModel.categories.first { $0.id == newId }
                         }
                     }
-                )
+                ),
+                showBackground: false
             )
-            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
         } header: {
             Text("Category")
         }

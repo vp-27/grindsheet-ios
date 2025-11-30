@@ -314,6 +314,7 @@ struct ScrollableSegmentPicker<T: Hashable>: View {
     @Binding var selection: T?
     var showAllOption: Bool = false
     var allOptionTitle: String = "All"
+    var showBackground: Bool = true  // Set to false when used inside Forms
     
     @Environment(\.colorScheme) var colorScheme
     @Namespace private var animation
@@ -377,19 +378,25 @@ struct ScrollableSegmentPicker<T: Hashable>: View {
                         .id(item.id)
                     }
                 }
-                .padding(.horizontal, 5)
-                .padding(.vertical, 5)
+                .padding(.horizontal, showBackground ? 5 : 0)
+                .padding(.vertical, showBackground ? 5 : 0)
                 .background(
                     GeometryReader { geo in
-                        Capsule()
-                            .fill(Color(UIColor.secondarySystemBackground))
-                            .onAppear {
-                                contentSize = geo.size
+                        Group {
+                            if showBackground {
+                                Capsule()
+                                    .fill(Color(UIColor.secondarySystemBackground))
+                            } else {
+                                Color.clear
                             }
-                            .onChange(of: geo.size) { _, newSize in
-                                contentSize = newSize
-                            }
-                            .preference(key: ScrollOffsetPreferenceKey.self, value: geo.frame(in: .named("scrollView")).minX)
+                        }
+                        .onAppear {
+                            contentSize = geo.size
+                        }
+                        .onChange(of: geo.size) { _, newSize in
+                            contentSize = newSize
+                        }
+                        .preference(key: ScrollOffsetPreferenceKey.self, value: geo.frame(in: .named("scrollView")).minX)
                     }
                 )
             }
