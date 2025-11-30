@@ -9,6 +9,7 @@ struct DashboardView: View {
     @State private var selectedCategoryId: UUID?
     @State private var timeframe: AppViewModel.Timeframe = .twoWeeks
     @State private var searchQuery: String = ""
+    @State private var chartScrubData: ChartScrubData?
     
     // Streak calculation
     var streakInfo: (streak: Int, hasLoggedToday: Bool) {
@@ -124,12 +125,25 @@ struct DashboardView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 24) {
-                    // Header
-                    headerSection
-                        .padding(.top, 8)
-                    
-                    // Progress Chart
-                    chartSection
+                    // Header + Chart section with overlay tooltip
+                    ZStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 24) {
+                            // Header
+                            headerSection
+                                .padding(.top, 8)
+                            
+                            // Progress Chart
+                            chartSection
+                        }
+                        
+                        // Scrub tooltip overlay - covers header when scrubbing
+                        if let scrubData = chartScrubData {
+                            scrubTooltipOverlay(scrubData: scrubData)
+                                .transition(.opacity)
+                                .zIndex(1000)
+                        }
+                    }
+                    .animation(.easeInOut(duration: 0.15), value: chartScrubData != nil)
                     
                     // Category Filter
                     categoryFilterSection
@@ -147,6 +161,80 @@ struct DashboardView: View {
                 }
             }
         }
+    }
+    
+    // MARK: - Scrub Tooltip Overlay
+    private func scrubTooltipOverlay(scrubData: ChartScrubData) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Top row: Date + Percentage gain
+            HStack(alignment: .center) {
+                Text(scrubData.date, format: .dateTime.month(.wide).day().year())
+                    .font(.system(size: 28, weight: .bold))
+                    .foregroundColor(.primary)
+                
+                Spacer()
+                
+                if let gain = scrubData.percentageGain {
+                    Text(gain.signedPercentage)
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
+                }
+            }
+            
+            // Series values in a scrollable horizontal list
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    ForEach(scrubData.values.sorted(by: { $0.key < $1.key }), id: \.key) { series, value in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(colorForSeries(series))
+                                    .frame(width: 8, height: 8)
+                                Text(series)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Text(selectedCategoryId == nil ? "\(value, specifier: "%.1f")%" : "\(value, specifier: "%.0f") lbs")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(.primary)
+                        }
+                        .padding(.vertical, 8)
+                        .padding(.horizontal, 12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10)
+                                .fill(Color(UIColor.tertiarySystemBackground))
+                        )
+                    }
+                }
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(.ultraThinMaterial)
+                .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
+        )
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+    }
+    
+    // Helper to get color for a series name
+    private func colorForSeries(_ series: String) -> Color {
+        if selectedCategoryId == nil {
+            // Overall progress: series are category names
+            if let index = appViewModel.categories.firstIndex(where: { $0.name == series }) {
+                return Color.categoryColor(for: index)
+            }
+        } else {
+            // Category-specific: series are exercise names
+            let categoryExercises = appViewModel.exercises.filter { $0.categoryId == selectedCategoryId }
+            if let index = categoryExercises.firstIndex(where: { $0.name == series }) {
+                return Color.exerciseColor(for: index)
+            }
+        }
+        return .primary
     }
     
     // Dynamic title based on category selection
@@ -235,7 +323,8 @@ struct DashboardView: View {
                     data: chartData,
                     yAxisLabel: selectedCategoryId == nil ? "Gain %" : "Weight (lbs)",
                     isPercentage: selectedCategoryId == nil,
-                    categoryColors: chartColors
+                    categoryColors: chartColors,
+                    scrubData: $chartScrubData
                 )
                 .frame(height: 240)
                 .padding(.vertical, 16)

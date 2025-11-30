@@ -9,12 +9,13 @@ struct MultiLineDataPoint: Identifiable {
     let series: String
 }
 
-// Scrub data for tooltip display
-struct ScrubData: Equatable {
+// Scrub data for tooltip display - exposed to parent views
+struct ChartScrubData: Equatable {
     let date: Date
     let values: [String: Double] // Series name -> value
+    let percentageGain: Double? // Calculated percentage from start to this point
     
-    static func == (lhs: ScrubData, rhs: ScrubData) -> Bool {
+    static func == (lhs: ChartScrubData, rhs: ChartScrubData) -> Bool {
         lhs.date == rhs.date
     }
 }
@@ -30,8 +31,10 @@ struct ProgressChart: View {
     // For multi-line charts
     let categoryColors: [String: Color]
     
+    // Binding to communicate scrub state to parent
+    @Binding var scrubData: ChartScrubData?
+    
     // Scrubbing state
-    @State private var scrubData: ScrubData?
     @State private var isDragging = false
     @GestureState private var dragLocation: CGPoint = .zero
     
@@ -42,7 +45,8 @@ struct ProgressChart: View {
         isPercentage: Bool = false,
         accentColor: Color = Color(hex: "00ddc4"),
         showGradient: Bool = true,
-        categoryColors: [String: Color] = [:]
+        categoryColors: [String: Color] = [:],
+        scrubData: Binding<ChartScrubData?> = .constant(nil)
     ) {
         self.data = data
         self.title = title
@@ -51,6 +55,7 @@ struct ProgressChart: View {
         self.accentColor = accentColor
         self.showGradient = showGradient
         self.categoryColors = categoryColors
+        self._scrubData = scrubData
     }
     
     // Check if this is multi-line data
@@ -172,7 +177,8 @@ struct ProgressChart: View {
                     categoryColors: categoryColors,
                     accentColor: accentColor,
                     isPercentage: isPercentage,
-                    yDomain: calculateYDomain()
+                    yDomain: calculateYDomain(),
+                    scrubData: $scrubData
                 )
             } else {
                 // Single-line chart
@@ -301,6 +307,9 @@ struct ScrubbableMultiLineChart: View {
     let isPercentage: Bool
     let yDomain: ClosedRange<Double>
     
+    // Binding to parent for scrub data
+    @Binding var scrubData: ChartScrubData?
+    
     @State private var selectedDataPoint: ProgressChartDataPoint?
     @State private var lastSelectedId: UUID?
     
@@ -309,22 +318,30 @@ struct ScrubbableMultiLineChart: View {
         selectedDataPoint != nil
     }
     
+    // Calculate percentage gain from start of data to a specific point
+    private func calculatePercentageGain(to point: ProgressChartDataPoint) -> Double? {
+        guard let pointValues = point.categoryValues,
+              let firstPoint = data.first,
+              let firstValues = firstPoint.categoryValues else { return nil }
+        
+        var totalGain = 0.0
+        var validCount = 0
+        
+        for (series, endValue) in pointValues {
+            if let startValue = firstValues[series], startValue > 0 {
+                let gain = ((endValue - startValue) / startValue) * 100
+                totalGain += gain
+                validCount += 1
+            }
+        }
+        
+        return validCount > 0 ? totalGain / Double(validCount) : nil
+    }
+    
     var body: some View {
         VStack(spacing: 8) {
-            // Chart with tooltip overlay
-            ZStack(alignment: .bottom) {
-                chartWithScrubbing
-                
-                // Tooltip - appears when scrubbing, positioned at bottom of chart
-                if let point = selectedDataPoint, let values = point.categoryValues {
-                    scrubTooltip(date: point.date, values: values)
-                        .padding(.horizontal, 8)
-                        .padding(.bottom, 40) // Position above x-axis
-                        .transition(.opacity)
-                        .animation(.easeInOut(duration: 0.1), value: point.id)
-                }
-            }
-            .zIndex(100) // Ensure tooltip appears above other elements
+            // Chart only - tooltip moved to parent
+            chartWithScrubbing
             
             // Legend - below chart (hidden when scrubbing)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -348,45 +365,6 @@ struct ScrubbableMultiLineChart: View {
             .frame(minHeight: 24)
         }
         .animation(.easeInOut(duration: 0.15), value: isScrubbing)
-    }
-    
-    // MARK: - Scrub Tooltip (Vertical, detailed)
-    private func scrubTooltip(date: Date, values: [String: Double]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Date header
-            Text(date, format: .dateTime.month(.abbreviated).day().year())
-                .font(.caption)
-                .fontWeight(.semibold)
-                .foregroundColor(.primary)
-            
-            // Values for each series
-            ForEach(values.sorted(by: { $0.key < $1.key }), id: \.key) { series, value in
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(categoryColors[series] ?? accentColor)
-                        .frame(width: 8, height: 8)
-                    
-                    Text(series)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                    
-                    Spacer()
-                    
-                    Text(isPercentage ? "\(value, specifier: "%.1f")%" : "\(value, specifier: "%.0f") lbs")
-                        .font(.caption)
-                        .fontWeight(.semibold)
-                        .foregroundColor(.primary)
-                }
-            }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(.ultraThinMaterial)
-                .shadow(color: .black.opacity(0.1), radius: 8, y: 4)
-        )
     }
     
     // Find the closest data point to an x position
@@ -505,6 +483,15 @@ struct ScrubbableMultiLineChart: View {
                                         lastSelectedId = closest.id
                                     }
                                     selectedDataPoint = closest
+                                    
+                                    // Update parent binding with scrub data
+                                    if let values = closest.categoryValues {
+                                        scrubData = ChartScrubData(
+                                            date: closest.date,
+                                            values: values,
+                                            percentageGain: calculatePercentageGain(to: closest)
+                                        )
+                                    }
                                 }
                             }
                             .onEnded { _ in
@@ -514,6 +501,7 @@ struct ScrubbableMultiLineChart: View {
                                 
                                 selectedDataPoint = nil
                                 lastSelectedId = nil
+                                scrubData = nil
                             }
                     )
             }
