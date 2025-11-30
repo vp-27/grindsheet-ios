@@ -15,6 +15,10 @@ struct ExerciseSpecificView: View {
     @State private var logToDelete: ExerciseLog? = nil
     @State private var showDeleteConfirmation = false
     
+    // Chart scrubbing state
+    @State private var selectedChartPoint: ProgressChartDataPoint? = nil
+    @State private var isScrubbing = false
+    
     // Get category for this exercise
     private var category: Category? {
         appViewModel.categories.first { $0.id == exercise.categoryId }
@@ -163,10 +167,13 @@ struct ExerciseSpecificView: View {
                         .fill(Color(UIColor.secondarySystemBackground))
                 )
             } else {
-                // Chart
+                // Chart with scrubbing
+                let sortedChartData = chartData.sorted { $0.date < $1.date }
+                
                 Chart {
                     ForEach(chartData) { point in
                         let yValue = point.weight ?? 0
+                        let isSelected = selectedChartPoint?.id == point.id
                         
                         AreaMark(
                             x: .value("Date", point.date),
@@ -193,8 +200,29 @@ struct ExerciseSpecificView: View {
                             x: .value("Date", point.date),
                             y: .value("Weight", yValue)
                         )
+                        .foregroundStyle(isSelected ? .white : categoryColor)
+                        .symbolSize(isSelected ? 120 : 50)
+                    }
+                    
+                    // Selection indicator line
+                    if let selected = selectedChartPoint, let weight = selected.weight {
+                        RuleMark(x: .value("Selected", selected.date))
+                            .foregroundStyle(categoryColor.opacity(0.5))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 3]))
+                        
+                        PointMark(
+                            x: .value("Date", selected.date),
+                            y: .value("Weight", weight)
+                        )
                         .foregroundStyle(categoryColor)
-                        .symbolSize(50)
+                        .symbolSize(180)
+                        
+                        PointMark(
+                            x: .value("Date", selected.date),
+                            y: .value("Weight", weight)
+                        )
+                        .foregroundStyle(.white)
+                        .symbolSize(80)
                     }
                 }
                 .chartYAxis {
@@ -219,6 +247,45 @@ struct ExerciseSpecificView: View {
                         }
                     }
                 }
+                .chartOverlay { proxy in
+                    GeometryReader { geometry in
+                        Rectangle()
+                            .fill(Color.clear)
+                            .contentShape(Rectangle())
+                            .gesture(
+                                DragGesture(minimumDistance: 0)
+                                    .onChanged { value in
+                                        isScrubbing = true
+                                        let xPosition = value.location.x
+                                        
+                                        // Find the closest data point
+                                        if let date: Date = proxy.value(atX: xPosition) {
+                                            // Find closest point by date
+                                            let closest = sortedChartData.min { a, b in
+                                                abs(a.date.timeIntervalSince(date)) < abs(b.date.timeIntervalSince(date))
+                                            }
+                                            if let point = closest {
+                                                if selectedChartPoint?.id != point.id {
+                                                    // Haptic feedback when changing points
+                                                    let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                                                    impactFeedback.impactOccurred()
+                                                }
+                                                selectedChartPoint = point
+                                            }
+                                        }
+                                    }
+                                    .onEnded { _ in
+                                        // Keep the selection visible briefly, then clear
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                            withAnimation(.easeOut(duration: 0.3)) {
+                                                selectedChartPoint = nil
+                                                isScrubbing = false
+                                            }
+                                        }
+                                    }
+                            )
+                    }
+                }
                 .frame(height: 200)
                 .padding(.vertical, 16)
                 .padding(.trailing, 16)
@@ -229,12 +296,24 @@ struct ExerciseSpecificView: View {
     // MARK: - Stats Section
     private var statsSection: some View {
         HStack(spacing: 16) {
-            // Current Weight Card
-            StatValueCard(
-                label: "Current",
-                value: progress?.currentWeight ?? 0,
-                color: categoryColor
-            )
+            // Current Weight Card - shows selected point when scrubbing
+            if let selected = selectedChartPoint, let weight = selected.weight {
+                // Show selected point data
+                ScrubbableStatCard(
+                    date: selected.date,
+                    weight: weight,
+                    color: categoryColor
+                )
+                .transition(.opacity.combined(with: .scale(scale: 0.95)))
+            } else {
+                // Default current weight
+                StatValueCard(
+                    label: "Current",
+                    value: progress?.currentWeight ?? 0,
+                    color: categoryColor
+                )
+                .transition(.opacity.combined(with: .scale(scale: 0.95)))
+            }
             
             // Personal Record Card
             StatValueCard(
@@ -244,6 +323,7 @@ struct ExerciseSpecificView: View {
                 icon: "trophy.fill"
             )
         }
+        .animation(.easeInOut(duration: 0.2), value: selectedChartPoint?.id)
     }
     
     // MARK: - History Section
@@ -352,6 +432,46 @@ struct StatValueCard: View {
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Color(UIColor.secondarySystemBackground))
+        )
+    }
+}
+
+// MARK: - Scrubbable Stat Card (shows date and weight when scrubbing chart)
+struct ScrubbableStatCard: View {
+    let date: Date
+    let weight: Double
+    let color: Color
+    
+    var body: some View {
+        VStack(spacing: 8) {
+            // Date instead of label
+            HStack(spacing: 6) {
+                Image(systemName: "hand.point.up.fill")
+                    .font(.system(size: 11))
+                    .foregroundColor(color)
+                Text(date, format: .dateTime.month(.abbreviated).day().year())
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(color)
+            }
+            
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("\(weight, specifier: "%.0f")")
+                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                    .foregroundColor(.primary)
+                Text("lbs")
+                    .font(.system(size: 14))
+                    .foregroundColor(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 20)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(color.opacity(0.15))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(color.opacity(0.3), lineWidth: 1)
         )
     }
 }
