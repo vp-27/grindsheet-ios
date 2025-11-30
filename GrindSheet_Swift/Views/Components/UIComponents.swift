@@ -1,5 +1,13 @@
 import SwiftUI
 
+// MARK: - Preference Key for Scroll Offset
+private struct ScrollOffsetPreferenceKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
 // MARK: - Glass Card View
 struct GlassCard<Content: View>: View {
     let content: Content
@@ -309,6 +317,9 @@ struct ScrollableSegmentPicker<T: Hashable>: View {
     
     @Environment(\.colorScheme) var colorScheme
     @Namespace private var animation
+    @State private var contentSize: CGSize = .zero
+    @State private var scrollViewSize: CGSize = .zero
+    @State private var scrollOffset: CGFloat = 0
     
     struct SegmentItem<T: Hashable>: Identifiable {
         let id: T
@@ -327,6 +338,17 @@ struct ScrollableSegmentPicker<T: Hashable>: View {
             return colorScheme == .dark ? .white : .black
         }
         return items.first { $0.id == selection }?.color ?? .primary
+    }
+    
+    // Check if content is scrollable and if we're not at the end
+    private var showRightFade: Bool {
+        let maxOffset = contentSize.width - scrollViewSize.width
+        return contentSize.width > scrollViewSize.width && scrollOffset < maxOffset - 10
+    }
+    
+    // Check if we're not at the start
+    private var showLeftFade: Bool {
+        return scrollOffset > 10
     }
     
     var body: some View {
@@ -358,10 +380,67 @@ struct ScrollableSegmentPicker<T: Hashable>: View {
                 .padding(.horizontal, 5)
                 .padding(.vertical, 5)
                 .background(
-                    Capsule()
-                        .fill(Color(UIColor.secondarySystemBackground))
+                    GeometryReader { geo in
+                        Capsule()
+                            .fill(Color(UIColor.secondarySystemBackground))
+                            .onAppear {
+                                contentSize = geo.size
+                            }
+                            .onChange(of: geo.size) { _, newSize in
+                                contentSize = newSize
+                            }
+                            .preference(key: ScrollOffsetPreferenceKey.self, value: geo.frame(in: .named("scrollView")).minX)
+                    }
                 )
             }
+            .coordinateSpace(name: "scrollView")
+            .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
+                scrollOffset = -value
+            }
+            .background(
+                GeometryReader { geo in
+                    Color.clear.onAppear {
+                        scrollViewSize = geo.size
+                    }
+                    .onChange(of: geo.size) { _, newSize in
+                        scrollViewSize = newSize
+                    }
+                }
+            )
+            .overlay(alignment: .trailing) {
+                // Right fade indicator
+                if showRightFade {
+                    LinearGradient(
+                        colors: [
+                            Color(UIColor.systemBackground).opacity(0),
+                            Color(UIColor.systemBackground)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: 24)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
+            }
+            .overlay(alignment: .leading) {
+                // Left fade indicator
+                if showLeftFade {
+                    LinearGradient(
+                        colors: [
+                            Color(UIColor.systemBackground),
+                            Color(UIColor.systemBackground).opacity(0)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: 24)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: showRightFade)
+            .animation(.easeInOut(duration: 0.2), value: showLeftFade)
             .onChange(of: selection) { _, newValue in
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                     if let newValue = newValue {
