@@ -32,6 +32,9 @@ struct ProgressChart: View {
     // For multi-line charts
     let categoryColors: [String: Color]
     
+    // Whether this is the "All" category view (affects scrubbing behavior)
+    let isOverallView: Bool
+    
     // Binding to communicate scrub state to parent
     @Binding var scrubData: ChartScrubData?
     
@@ -47,6 +50,7 @@ struct ProgressChart: View {
         accentColor: Color = Color(hex: "00ddc4"),
         showGradient: Bool = true,
         categoryColors: [String: Color] = [:],
+        isOverallView: Bool = false,
         scrubData: Binding<ChartScrubData?> = .constant(nil)
     ) {
         self.data = data
@@ -56,6 +60,7 @@ struct ProgressChart: View {
         self.accentColor = accentColor
         self.showGradient = showGradient
         self.categoryColors = categoryColors
+        self.isOverallView = isOverallView
         self._scrubData = scrubData
     }
     
@@ -179,6 +184,7 @@ struct ProgressChart: View {
                     accentColor: accentColor,
                     isPercentage: isPercentage,
                     yDomain: calculateYDomain(),
+                    isOverallView: isOverallView,
                     scrubData: $scrubData
                 )
             } else {
@@ -307,6 +313,7 @@ struct ScrubbableMultiLineChart: View {
     let accentColor: Color
     let isPercentage: Bool
     let yDomain: ClosedRange<Double>
+    let isOverallView: Bool
     
     // Binding to parent for scrub data
     @Binding var scrubData: ChartScrubData?
@@ -380,6 +387,11 @@ struct ScrubbableMultiLineChart: View {
         return data.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) })
     }
     
+    // Get the last date in the data for end point detection
+    private var lastDate: Date? {
+        data.map { $0.date }.max()
+    }
+    
     // MARK: - Chart with Scrubbing
     private var chartWithScrubbing: some View {
         Chart {
@@ -397,14 +409,49 @@ struct ScrubbableMultiLineChart: View {
                     .foregroundStyle(seriesColor)
                     .interpolationMethod(.catmullRom)
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    
-                    // Dot touch points for each data point (matching exercise-specific view)
-                    PointMark(
-                        x: .value("Date", point.date),
-                        y: .value("Value", point.value)
-                    )
-                    .foregroundStyle(seriesColor)
-                    .symbolSize(isScrubbing ? 20 : 35)
+                }
+            }
+            
+            // Dot touch points - only show for series that were actually logged on each date
+            ForEach(data) { dataPoint in
+                if let categoryValues = dataPoint.categoryValues,
+                   let activeSeries = dataPoint.activeSeriesOnDate {
+                    ForEach(Array(activeSeries), id: \.self) { series in
+                        if let value = categoryValues[series] {
+                            let seriesColor = categoryColors[series] ?? accentColor
+                            PointMark(
+                                x: .value("Date", dataPoint.date),
+                                y: .value("Value", value)
+                            )
+                            .foregroundStyle(seriesColor)
+                            .symbolSize(isScrubbing ? 20 : 35)
+                        }
+                    }
+                }
+            }
+            
+            // End point markers with white center (showing latest progression)
+            if let lastDate = lastDate, !isScrubbing {
+                ForEach(allSeries, id: \.self) { series in
+                    let seriesData = multiLineData.filter { $0.series == series }.sorted { $0.date < $1.date }
+                    if let lastPoint = seriesData.last, Calendar.current.isDate(lastPoint.date, inSameDayAs: lastDate) {
+                        let seriesColor = categoryColors[series] ?? accentColor
+                        // Outer colored circle
+                        PointMark(
+                            x: .value("Date", lastPoint.date),
+                            y: .value("Value", lastPoint.value)
+                        )
+                        .foregroundStyle(seriesColor)
+                        .symbolSize(80)
+                        
+                        // Inner white circle
+                        PointMark(
+                            x: .value("Date", lastPoint.date),
+                            y: .value("Value", lastPoint.value)
+                        )
+                        .foregroundStyle(.white)
+                        .symbolSize(35)
+                    }
                 }
             }
             
@@ -414,18 +461,30 @@ struct ScrubbableMultiLineChart: View {
                     .foregroundStyle(Color.gray.opacity(0.6))
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
                 
-                // Point markers at scrub position for each series
+                // Point markers at scrub position
+                // In overall view: show ALL series; in category view: show only active series
                 if let values = point.categoryValues {
-                    ForEach(values.sorted(by: { $0.key < $1.key }), id: \.key) { series, value in
-                        PointMark(
-                            x: .value("Date", point.date),
-                            y: .value("Value", value)
-                        )
-                        .foregroundStyle(categoryColors[series] ?? accentColor)
-                        .symbolSize(80)
-                        .annotation(position: .top) {
-                            // Empty annotation to ensure points are visible
-                            EmptyView()
+                    let seriesToShow: [String] = {
+                        if isOverallView {
+                            // Overall view: show all series
+                            return Array(values.keys)
+                        } else {
+                            // Category view: only show active series on this date
+                            if let activeSeries = point.activeSeriesOnDate {
+                                return Array(activeSeries)
+                            }
+                            return Array(values.keys)
+                        }
+                    }()
+                    
+                    ForEach(seriesToShow.sorted(), id: \.self) { series in
+                        if let value = values[series] {
+                            PointMark(
+                                x: .value("Date", point.date),
+                                y: .value("Value", value)
+                            )
+                            .foregroundStyle(categoryColors[series] ?? accentColor)
+                            .symbolSize(80)
                         }
                     }
                 }

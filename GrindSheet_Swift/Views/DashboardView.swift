@@ -165,11 +165,11 @@ struct DashboardView: View {
     private func scrubTooltipOverlay(scrubData: ChartScrubData) -> some View {
         let isOverallView = selectedCategoryId == nil
         
-        // Filter to only show series that were actually logged on this date
+        // Determine which series to show in tooltip
         let activeValues: [(key: String, value: Double)] = {
             if isOverallView {
-                // Overall view: show all categories with values > 0
-                return scrubData.values.filter { $0.value > 0 }.sorted(by: { $0.key < $1.key })
+                // Overall view: show ALL categories (not just ones logged on this date)
+                return scrubData.values.sorted(by: { $0.key < $1.key })
             } else {
                 // Category view: only show exercises actually logged on this date
                 if let activeSeries = scrubData.activeSeriesOnDate {
@@ -375,6 +375,7 @@ struct DashboardView: View {
                     yAxisLabel: selectedCategoryId == nil ? "Gain %" : "Weight (lbs)",
                     isPercentage: selectedCategoryId == nil,
                     categoryColors: chartColors,
+                    isOverallView: selectedCategoryId == nil,
                     scrubData: $chartScrubData
                 )
                 .frame(height: 240)
