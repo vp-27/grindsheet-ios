@@ -3,9 +3,9 @@ import Auth
 
 enum Tab: Int {
     case dashboard = 0
-    case history = 1
+    case compete = 1
     case spacer = 2  // Invisible spacer for center button
-    case compete = 3
+    case history = 3
     case settings = 4
     
     var icon: String {
@@ -56,11 +56,11 @@ struct MainTabView: View {
                     }
                     .tag(Tab.dashboard)
                 
-                HistoryView()
+                TournamentView()
                     .tabItem {
-                        Label(Tab.history.label, systemImage: selectedTab == .history ? Tab.history.selectedIcon : Tab.history.icon)
+                        Label(Tab.compete.label, systemImage: selectedTab == .compete ? Tab.compete.selectedIcon : Tab.compete.icon)
                     }
-                    .tag(Tab.history)
+                    .tag(Tab.compete)
                 
                 // Invisible spacer tab - creates gap for custom button
                 Color.clear
@@ -69,11 +69,11 @@ struct MainTabView: View {
                     }
                     .tag(Tab.spacer)
                 
-                TournamentView()
+                HistoryView()
                     .tabItem {
-                        Label(Tab.compete.label, systemImage: selectedTab == .compete ? Tab.compete.selectedIcon : Tab.compete.icon)
+                        Label(Tab.history.label, systemImage: selectedTab == .history ? Tab.history.selectedIcon : Tab.history.icon)
                     }
-                    .tag(Tab.compete)
+                    .tag(Tab.history)
                 
                 SettingsView()
                     .tabItem {
