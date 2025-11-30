@@ -10,6 +10,8 @@ struct DashboardView: View {
     @State private var timeframe: AppViewModel.Timeframe = .twoWeeks
     @State private var searchQuery: String = ""
     @State private var chartScrubData: ChartScrubData?
+    @State private var isSearchExpanded: Bool = false
+    @FocusState private var isSearchFocused: Bool
     
     // Streak calculation
     var streakInfo: (streak: Int, hasLoggedToday: Bool) {
@@ -396,31 +398,83 @@ struct DashboardView: View {
                 )
             }
             
-            HStack(spacing: 12) {
-                ScrollableSegmentPicker<UUID>(
-                    items: categoryItems,
-                    selection: $selectedCategoryId,
-                    showAllOption: true,
-                    allOptionTitle: "All"
-                )
+            ZStack {
+                // Category selector (hidden when search is expanded)
+                HStack(spacing: 12) {
+                    ScrollableSegmentPicker<UUID>(
+                        items: categoryItems,
+                        selection: $selectedCategoryId,
+                        showAllOption: true,
+                        allOptionTitle: "All"
+                    )
+                    
+                    // Search button
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            isSearchExpanded = true
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                            isSearchFocused = true
+                        }
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.secondary)
+                            .frame(width: 36, height: 36)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(Color(UIColor.secondarySystemBackground))
+                            )
+                    }
+                }
+                .opacity(isSearchExpanded ? 0 : 1)
                 
-                // History quick action
-                NavigationLink(destination: HistoryView()) {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .frame(width: 36, height: 36)
+                // Expanded search bar overlay
+                if isSearchExpanded {
+                    HStack(spacing: 8) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass")
+                                .foregroundColor(.secondary)
+                                .font(.system(size: 16))
+                            
+                            TextField("Search exercises...", text: $searchQuery)
+                                .focused($isSearchFocused)
+                                .submitLabel(.search)
+                            
+                            if !searchQuery.isEmpty {
+                                Button {
+                                    searchQuery = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundColor(.secondary)
+                                        .font(.system(size: 16))
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
                         .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(Color(UIColor.secondarySystemBackground))
                         )
+                        
+                        Button("Cancel") {
+                            withAnimation(.easeInOut(duration: 0.25)) {
+                                isSearchExpanded = false
+                                isSearchFocused = false
+                                searchQuery = ""
+                            }
+                        }
+                        .foregroundColor(.accentColor)
+                        .font(.system(size: 16, weight: .medium))
+                    }
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .move(edge: .trailing)),
+                        removal: .opacity.combined(with: .move(edge: .trailing))
+                    ))
                 }
             }
             .padding(.horizontal, 20)
-            
-            // Search bar
-            SearchBar(text: $searchQuery, placeholder: "Search exercises...")
-                .padding(.horizontal, 20)
         }
     }
     
