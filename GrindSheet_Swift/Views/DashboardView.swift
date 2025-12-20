@@ -694,31 +694,24 @@ struct TrainingLoadIndicator: View {
     let data: TrainingLoadData
     
     var body: some View {
-        HStack(spacing: 4) {
-            // Mini progress bar
-            ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(Color(UIColor.tertiarySystemFill))
-                    .frame(width: 24, height: 6)
-                
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(Color(hex: data.loadLevel.color))
-                    .frame(width: 24 * min(data.currentLoad / 100, 1.0), height: 6)
-            }
+        HStack(spacing: 6) {
+            Image(systemName: "chart.line.uptrend.xyaxis")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(Color(hex: data.loadLevel.color))
             
             Text("\(Int(data.currentLoad))")
-                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .font(.system(size: 17, weight: .bold, design: .rounded))
                 .foregroundColor(Color(hex: data.loadLevel.color))
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            Capsule()
                 .fill(.ultraThinMaterial)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(Color(hex: data.loadLevel.color).opacity(0.3), lineWidth: 0.5)
+            Capsule()
+                .strokeBorder(Color(UIColor.separator).opacity(0.3), lineWidth: 0.5)
         )
     }
 }
