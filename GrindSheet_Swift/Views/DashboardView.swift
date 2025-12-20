@@ -178,7 +178,7 @@ struct DashboardView: View {
             }
             .sheet(isPresented: $showTrainingLoadPopup) {
                 TrainingLoadDetailSheet(data: healthViewModel.trainingLoad)
-                    .presentationDetents([.medium])
+                    .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
                     .presentationBackground(.ultraThinMaterial)
             }
@@ -791,7 +791,7 @@ struct ActivityDetailSheet: View {
                 }
                 .padding(20)
             }
-            .background(.ultraThinMaterial)
+            .background(Color.clear)
             .navigationTitle("Today's Activity")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -845,7 +845,7 @@ struct TrainingLoadDetailSheet: View {
                 }
                 .padding(20)
             }
-            .background(.ultraThinMaterial)
+            .background(Color.clear)
             .navigationTitle("Training Load")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -910,7 +910,7 @@ struct StreakCalendarSheet: View {
                 }
                 .padding(20)
             }
-            .background(.ultraThinMaterial)
+            .background(Color.clear)
             .navigationTitle("Workout Streak")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
