@@ -14,6 +14,7 @@ struct DashboardView: View {
     @State private var isSearchExpanded: Bool = false
     @State private var showActivityPopup: Bool = false
     @State private var showTrainingLoadPopup: Bool = false
+    @State private var showStreakCalendar: Bool = false
     @FocusState private var isSearchFocused: Bool
     
     // Streak calculation
@@ -173,11 +174,23 @@ struct DashboardView: View {
                 ActivityDetailSheet(healthViewModel: healthViewModel)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
+                    .presentationBackground(.ultraThinMaterial)
             }
             .sheet(isPresented: $showTrainingLoadPopup) {
                 TrainingLoadDetailSheet(data: healthViewModel.trainingLoad)
                     .presentationDetents([.medium])
                     .presentationDragIndicator(.visible)
+                    .presentationBackground(.ultraThinMaterial)
+            }
+            .sheet(isPresented: $showStreakCalendar) {
+                StreakCalendarSheet(
+                    streak: streakInfo.streak,
+                    hasLoggedToday: streakInfo.hasLoggedToday,
+                    workoutDates: Set(appViewModel.exerciseLogs.map { Calendar.current.startOfDay(for: $0.timestamp) })
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(.ultraThinMaterial)
             }
         }
     }
@@ -246,8 +259,13 @@ struct DashboardView: View {
                     }
                 }
                 
-                // Streak Badge
-                StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
+                // Streak Badge (tappable for calendar)
+                Button {
+                    showStreakCalendar = true
+                } label: {
+                    StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
+                }
+                .buttonStyle(.plain)
             }
             
             // Bottom row: Percentage + Timeframe picker
@@ -699,7 +717,11 @@ struct TrainingLoadIndicator: View {
         .padding(.vertical, 6)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color(hex: data.loadLevel.color).opacity(0.15))
+                .fill(.ultraThinMaterial)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color(hex: data.loadLevel.color).opacity(0.3), lineWidth: 0.5)
         )
     }
 }
@@ -769,7 +791,7 @@ struct ActivityDetailSheet: View {
                 }
                 .padding(20)
             }
-            .background(Color(UIColor.systemGroupedBackground))
+            .background(.ultraThinMaterial)
             .navigationTitle("Today's Activity")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -818,12 +840,12 @@ struct TrainingLoadDetailSheet: View {
                     .padding(16)
                     .background(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Color(UIColor.secondarySystemBackground))
+                            .fill(.regularMaterial)
                     )
                 }
                 .padding(20)
             }
-            .background(Color(UIColor.systemGroupedBackground))
+            .background(.ultraThinMaterial)
             .navigationTitle("Training Load")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -859,6 +881,278 @@ struct TrainingLoadDetailSheet: View {
             
             Spacer()
         }
+    }
+}
+
+// MARK: - Streak Calendar Sheet
+struct StreakCalendarSheet: View {
+    let streak: Int
+    let hasLoggedToday: Bool
+    let workoutDates: Set<Date>
+    
+    @Environment(\.dismiss) private var dismiss
+    @State private var displayedMonth: Date = Date()
+    
+    private let calendar = Calendar.current
+    
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 24) {
+                    // Streak Hero
+                    streakHeroSection
+                    
+                    // Calendar
+                    calendarSection
+                    
+                    // Stats
+                    statsSection
+                }
+                .padding(20)
+            }
+            .background(.ultraThinMaterial)
+            .navigationTitle("Workout Streak")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+        }
+    }
+    
+    // MARK: - Streak Hero
+    private var streakHeroSection: some View {
+        VStack(spacing: 12) {
+            // Large flame with glow
+            ZStack {
+                // Glow effect
+                if streak > 0 && hasLoggedToday {
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 80))
+                        .foregroundStyle(
+                            LinearGradient(colors: [.orange, .red], startPoint: .bottom, endPoint: .top)
+                        )
+                        .blur(radius: 20)
+                        .opacity(0.6)
+                }
+                
+                Image(systemName: "flame.fill")
+                    .font(.system(size: 64))
+                    .foregroundStyle(
+                        streak > 0 && hasLoggedToday ?
+                        LinearGradient(colors: [.orange, .red], startPoint: .bottom, endPoint: .top) :
+                        LinearGradient(colors: [.gray.opacity(0.5), .gray], startPoint: .bottom, endPoint: .top)
+                    )
+            }
+            
+            // Streak count
+            Text("\(streak)")
+                .font(.system(size: 56, weight: .bold, design: .rounded))
+                .foregroundColor(streak > 0 && hasLoggedToday ? .primary : .secondary)
+            
+            Text(streak == 1 ? "Day Streak" : "Day Streak")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundColor(.secondary)
+            
+            // Status message
+            if hasLoggedToday {
+                Label("You've logged today!", systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.green)
+            } else if streak > 0 {
+                Label("Log today to keep your streak!", systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.orange)
+            }
+        }
+        .padding(.vertical, 16)
+    }
+    
+    // MARK: - Calendar Section
+    private var calendarSection: some View {
+        VStack(spacing: 16) {
+            // Month navigation
+            HStack {
+                Button {
+                    withAnimation(.snappy) {
+                        displayedMonth = calendar.date(byAdding: .month, value: -1, to: displayedMonth) ?? displayedMonth
+                    }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.accentColor)
+                        .frame(width: 44, height: 44)
+                }
+                
+                Spacer()
+                
+                Text(displayedMonth, format: .dateTime.month(.wide).year())
+                    .font(.system(size: 17, weight: .semibold))
+                
+                Spacer()
+                
+                Button {
+                    withAnimation(.snappy) {
+                        displayedMonth = calendar.date(byAdding: .month, value: 1, to: displayedMonth) ?? displayedMonth
+                    }
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.accentColor)
+                        .frame(width: 44, height: 44)
+                }
+                .disabled(calendar.isDate(displayedMonth, equalTo: Date(), toGranularity: .month))
+                .opacity(calendar.isDate(displayedMonth, equalTo: Date(), toGranularity: .month) ? 0.3 : 1)
+            }
+            
+            // Day headers
+            let daySymbols = calendar.veryShortWeekdaySymbols
+            HStack(spacing: 0) {
+                ForEach(daySymbols, id: \.self) { symbol in
+                    Text(symbol)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            
+            // Calendar grid
+            let days = generateMonthDays()
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 8) {
+                ForEach(days, id: \.self) { date in
+                    if let date = date {
+                        CalendarDayCell(
+                            date: date,
+                            isWorkoutDay: workoutDates.contains(calendar.startOfDay(for: date)),
+                            isToday: calendar.isDateInToday(date),
+                            isCurrentMonth: calendar.isDate(date, equalTo: displayedMonth, toGranularity: .month)
+                        )
+                    } else {
+                        Color.clear
+                            .frame(height: 40)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(.regularMaterial)
+        )
+    }
+    
+    // MARK: - Stats Section
+    private var statsSection: some View {
+        let thisMonth = workoutDates.filter { calendar.isDate($0, equalTo: Date(), toGranularity: .month) }.count
+        let lastMonth = workoutDates.filter {
+            guard let lastMonthDate = calendar.date(byAdding: .month, value: -1, to: Date()) else { return false }
+            return calendar.isDate($0, equalTo: lastMonthDate, toGranularity: .month)
+        }.count
+        let totalWorkouts = workoutDates.count
+        
+        return HStack(spacing: 12) {
+            StatBox(value: "\(thisMonth)", label: "This Month", color: .blue)
+            StatBox(value: "\(lastMonth)", label: "Last Month", color: .purple)
+            StatBox(value: "\(totalWorkouts)", label: "Total", color: .green)
+        }
+    }
+    
+    // Generate days for the displayed month
+    private func generateMonthDays() -> [Date?] {
+        guard let monthStart = calendar.date(from: calendar.dateComponents([.year, .month], from: displayedMonth)),
+              let monthRange = calendar.range(of: .day, in: .month, for: displayedMonth) else {
+            return []
+        }
+        
+        let firstWeekday = calendar.component(.weekday, from: monthStart)
+        let leadingEmptyDays = (firstWeekday - calendar.firstWeekday + 7) % 7
+        
+        var days: [Date?] = Array(repeating: nil, count: leadingEmptyDays)
+        
+        for day in monthRange {
+            if let date = calendar.date(byAdding: .day, value: day - 1, to: monthStart) {
+                days.append(date)
+            }
+        }
+        
+        // Pad to complete the last week
+        while days.count % 7 != 0 {
+            days.append(nil)
+        }
+        
+        return days
+    }
+}
+
+// MARK: - Calendar Day Cell
+struct CalendarDayCell: View {
+    let date: Date
+    let isWorkoutDay: Bool
+    let isToday: Bool
+    let isCurrentMonth: Bool
+    
+    private let calendar = Calendar.current
+    
+    var body: some View {
+        ZStack {
+            // Background for workout days
+            if isWorkoutDay {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.orange.opacity(0.8), Color.red.opacity(0.8)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 36, height: 36)
+            }
+            
+            // Today indicator
+            if isToday && !isWorkoutDay {
+                Circle()
+                    .strokeBorder(Color.accentColor, lineWidth: 2)
+                    .frame(width: 36, height: 36)
+            }
+            
+            Text("\(calendar.component(.day, from: date))")
+                .font(.system(size: 15, weight: isToday ? .bold : .medium))
+                .foregroundColor(
+                    isWorkoutDay ? .white :
+                    isToday ? .accentColor :
+                    isCurrentMonth ? .primary : .secondary.opacity(0.5)
+                )
+        }
+        .frame(height: 40)
+    }
+}
+
+// MARK: - Stat Box
+struct StatBox: View {
+    let value: String
+    let label: String
+    let color: Color
+    
+    var body: some View {
+        VStack(spacing: 4) {
+            Text(value)
+                .font(.system(size: 24, weight: .bold, design: .rounded))
+                .foregroundColor(color)
+            
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(.regularMaterial)
+        )
     }
 }
 

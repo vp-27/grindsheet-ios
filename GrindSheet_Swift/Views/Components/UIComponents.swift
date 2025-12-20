@@ -253,12 +253,21 @@ struct StreakBadge: View {
             Text("\(streak)")
                 .font(.system(size: 17, weight: .bold, design: .rounded))
                 .foregroundColor(streak > 0 && hasLoggedToday ? .orange : .secondary)
+            
+            // Subtle calendar hint
+            Image(systemName: "calendar")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundColor(.secondary.opacity(0.6))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(
             Capsule()
-                .fill(Color(UIColor.tertiarySystemBackground))
+                .fill(.ultraThinMaterial)
+        )
+        .overlay(
+            Capsule()
+                .strokeBorder(Color(UIColor.separator).opacity(0.3), lineWidth: 0.5)
         )
     }
 }
