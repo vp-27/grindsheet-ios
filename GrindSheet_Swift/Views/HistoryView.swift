@@ -191,64 +191,65 @@ struct HistoryView: View {
     
     // MARK: - History List (Native iOS List with Swipe Actions)
     private var historyListView: some View {
-        VStack(spacing: 0) {
-            // Category filter outside the list
-            categoryFilterBar
+        List {
+            Section {
+                categoryFilterBar
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
             
-            List {
-                ForEach(groupedLogs, id: \.date) { group in
-                    Section {
-                        ForEach(group.logs) { log in
-                            let color = getCategoryColor(for: log.exerciseId)
-                            let exerciseName = appViewModel.getExerciseName(id: log.exerciseId)
-                            let exercise = getExercise(for: log.exerciseId)
-                            
-                            HistoryLogRow(
-                                log: log,
-                                exerciseName: exerciseName,
-                                categoryColor: color,
-                                exercise: exercise
-                            )
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) {
-                                    logToDelete = log
-                                    showDeleteConfirmation = true
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
+            ForEach(groupedLogs, id: \.date) { group in
+                Section {
+                    ForEach(group.logs) { log in
+                        let color = getCategoryColor(for: log.exerciseId)
+                        let exerciseName = appViewModel.getExerciseName(id: log.exerciseId)
+                        let exercise = getExercise(for: log.exerciseId)
+                        
+                        HistoryLogRow(
+                            log: log,
+                            exerciseName: exerciseName,
+                            categoryColor: color,
+                            exercise: exercise
+                        )
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                logToDelete = log
+                                showDeleteConfirmation = true
+                            } label: {
+                                Label("Delete", systemImage: "trash")
                             }
-                            .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                                Button {
-                                    editingLog = log
-                                } label: {
-                                    Label("Edit", systemImage: "pencil")
-                                }
-                                .tint(color)
-                            }
-                            .contentShape(Rectangle())
-                            .onTapGesture {
+                        }
+                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                            Button {
                                 editingLog = log
+                            } label: {
+                                Label("Edit", systemImage: "pencil")
                             }
+                            .tint(color)
                         }
-                    } header: {
-                        HStack {
-                            Text(group.date.formattedRelative())
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundColor(.primary)
-                                .textCase(nil)
-                            
-                            Spacer()
-                            
-                            Text("\(group.logs.count) workout\(group.logs.count != 1 ? "s" : "")")
-                                .font(.system(size: 12))
-                                .foregroundColor(.secondary)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            editingLog = log
                         }
-                        .padding(.vertical, 4)
                     }
+                } header: {
+                    HStack {
+                        Text(group.date.formattedRelative())
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.primary)
+                            .textCase(nil)
+                        
+                        Spacer()
+                        
+                        Text("\(group.logs.count) workout\(group.logs.count != 1 ? "s" : "")")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.vertical, 4)
                 }
             }
-            .listStyle(.insetGrouped)
         }
+        .listStyle(.insetGrouped)
     }
 }
 
