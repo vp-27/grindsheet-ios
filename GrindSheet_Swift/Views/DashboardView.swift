@@ -174,13 +174,11 @@ struct DashboardView: View {
                 ActivityDetailSheet(healthViewModel: healthViewModel)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
-                    .presentationBackground(.ultraThinMaterial)
             }
             .sheet(isPresented: $showTrainingLoadPopup) {
                 TrainingLoadDetailSheet(data: healthViewModel.trainingLoad)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
-                    .presentationBackground(.ultraThinMaterial)
             }
             .sheet(isPresented: $showStreakCalendar) {
                 StreakCalendarSheet(
@@ -190,7 +188,6 @@ struct DashboardView: View {
                 )
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
-                .presentationBackground(.ultraThinMaterial)
             }
         }
     }
@@ -791,7 +788,6 @@ struct ActivityDetailSheet: View {
                 }
                 .padding(20)
             }
-            .background(Color.clear)
             .navigationTitle("Today's Activity")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -803,6 +799,7 @@ struct ActivityDetailSheet: View {
                 }
             }
         }
+        .presentationBackground(.regularMaterial)
     }
 }
 
@@ -845,7 +842,6 @@ struct TrainingLoadDetailSheet: View {
                 }
                 .padding(20)
             }
-            .background(Color.clear)
             .navigationTitle("Training Load")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -857,6 +853,7 @@ struct TrainingLoadDetailSheet: View {
                 }
             }
         }
+        .presentationBackground(.regularMaterial)
     }
     
     private func loadLevelRow(level: String, range: String, color: String, description: String) -> some View {
@@ -910,7 +907,6 @@ struct StreakCalendarSheet: View {
                 }
                 .padding(20)
             }
-            .background(Color.clear)
             .navigationTitle("Workout Streak")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -922,6 +918,7 @@ struct StreakCalendarSheet: View {
                 }
             }
         }
+        .presentationBackground(.regularMaterial)
     }
     
     // MARK: - Streak Hero
