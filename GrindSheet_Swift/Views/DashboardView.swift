@@ -695,9 +695,23 @@ struct TrainingLoadIndicator: View {
     
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "chart.line.uptrend.xyaxis")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(Color(hex: data.loadLevel.color))
+            // Trend icon above progress bar
+            VStack(spacing: 3) {
+                Image(systemName: data.trend.icon)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(Color(hex: data.loadLevel.color))
+                
+                // Mini progress bar
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(Color(UIColor.tertiarySystemFill))
+                        .frame(width: 28, height: 6)
+                    
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(Color(hex: data.loadLevel.color))
+                        .frame(width: 28 * min(data.currentLoad / 100, 1.0), height: 6)
+                }
+            }
             
             Text("\(Int(data.currentLoad))")
                 .font(.system(size: 17, weight: .bold, design: .rounded))
