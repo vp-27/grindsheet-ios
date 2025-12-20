@@ -174,12 +174,27 @@ class HealthViewModel: ObservableObject {
         todayMetrics = metrics
     }
     
+    // Store exercise logs for training load calculation
+    private var exerciseLogsForLoad: [ExerciseLog] = []
+    
+    /// Update exercise logs for training load calculation
+    /// Call this whenever exercise logs are refreshed
+    func updateExerciseLogs(_ logs: [ExerciseLog]) {
+        self.exerciseLogsForLoad = logs
+        // Recalculate training load with new logs
+        Task {
+            await fetchTrainingLoad()
+        }
+    }
+    
     func fetchTrainingLoad() async {
         do {
             let workouts = try await healthService.fetchWorkoutsForTrainingLoad()
-            trainingLoad = TrainingLoadData.calculate(from: workouts)
+            trainingLoad = TrainingLoadData.calculate(from: workouts, exerciseLogs: exerciseLogsForLoad)
         } catch {
             print("Error fetching training load: \(error)")
+            // Even if HealthKit fails, calculate from exercise logs only
+            trainingLoad = TrainingLoadData.calculate(from: [], exerciseLogs: exerciseLogsForLoad)
         }
     }
     

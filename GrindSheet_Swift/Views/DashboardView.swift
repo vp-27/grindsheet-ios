@@ -160,6 +160,8 @@ struct DashboardView: View {
             .refreshable {
                 if let userId = authViewModel.user?.id {
                     await appViewModel.fetchLogs(userId: userId)
+                    // Update health view model with latest exercise logs
+                    healthViewModel.updateExerciseLogs(appViewModel.exerciseLogs)
                 }
                 // Also refresh health data
                 await healthViewModel.fetchAllHealthData()
@@ -169,6 +171,12 @@ struct DashboardView: View {
                 if healthViewModel.isHealthEnabled && healthViewModel.isAuthorized {
                     await healthViewModel.fetchAllHealthData()
                 }
+                // Ensure exercise logs are synced for training load
+                healthViewModel.updateExerciseLogs(appViewModel.exerciseLogs)
+            }
+            .onChange(of: appViewModel.exerciseLogs.count) { _, _ in
+                // Update training load when exercise logs change
+                healthViewModel.updateExerciseLogs(appViewModel.exerciseLogs)
             }
             .sheet(isPresented: $showActivityPopup) {
                 ActivityDetailSheet(healthViewModel: healthViewModel)
@@ -822,24 +830,116 @@ struct TrainingLoadDetailSheet: View {
                     // Main Training Load Card
                     TrainingLoadCard(data: data)
                     
+                    // Source Breakdown
+                    if data.strengthLoadContribution > 0 || data.weeklyWorkouts > 0 {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Load Sources")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundColor(.primary)
+                            
+                            // Visual breakdown
+                            HStack(spacing: 16) {
+                                // Strength contribution
+                                VStack(spacing: 8) {
+                                    ZStack {
+                                        Circle()
+                                            .stroke(Color(hex: "FF9500").opacity(0.2), lineWidth: 8)
+                                            .frame(width: 80, height: 80)
+                                        
+                                        Circle()
+                                            .trim(from: 0, to: data.strengthLoadContribution / 100)
+                                            .stroke(Color(hex: "FF9500"), style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                                            .frame(width: 80, height: 80)
+                                            .rotationEffect(.degrees(-90))
+                                        
+                                        VStack(spacing: 0) {
+                                            Image(systemName: "dumbbell.fill")
+                                                .font(.system(size: 16, weight: .bold))
+                                                .foregroundColor(Color(hex: "FF9500"))
+                                            Text("\(Int(data.strengthLoadContribution))%")
+                                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                        }
+                                    }
+                                    
+                                    Text("Strength")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(.secondary)
+                                }
+                                
+                                Spacer()
+                                
+                                // Cardio/HealthKit contribution
+                                VStack(spacing: 8) {
+                                    ZStack {
+                                        Circle()
+                                            .stroke(Color(hex: "34C759").opacity(0.2), lineWidth: 8)
+                                            .frame(width: 80, height: 80)
+                                        
+                                        Circle()
+                                            .trim(from: 0, to: (100 - data.strengthLoadContribution) / 100)
+                                            .stroke(Color(hex: "34C759"), style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                                            .frame(width: 80, height: 80)
+                                            .rotationEffect(.degrees(-90))
+                                        
+                                        VStack(spacing: 0) {
+                                            Image(systemName: "heart.fill")
+                                                .font(.system(size: 16, weight: .bold))
+                                                .foregroundColor(Color(hex: "34C759"))
+                                            Text("\(Int(100 - data.strengthLoadContribution))%")
+                                                .font(.system(size: 14, weight: .bold, design: .rounded))
+                                        }
+                                    }
+                                    
+                                    Text("Cardio")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                            .padding(.horizontal, 20)
+                        }
+                        .padding(16)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(.regularMaterial)
+                        )
+                    }
+                    
                     // Explanation
                     VStack(alignment: .leading, spacing: 12) {
                         Text("About Training Load")
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundColor(.primary)
                         
-                        Text("Training load measures your workout intensity over the past week. It's calculated from workout duration and intensity.")
+                        Text("Training load combines your strength training from GrindSheet with cardio from Apple Health. It considers workout volume, frequency, intensity, and exercise variety.")
                             .font(.system(size: 14))
                             .foregroundColor(.secondary)
                         
-                        // Load level guide
+                        // How it's calculated
                         VStack(alignment: .leading, spacing: 8) {
-                            loadLevelRow(level: "Low", range: "0-30", color: "4A90D9", description: "Light activity, good for recovery")
-                            loadLevelRow(level: "Moderate", range: "30-60", color: "34C759", description: "Balanced training")
-                            loadLevelRow(level: "High", range: "60-80", color: "FFD60A", description: "Intense training period")
+                            Text("Strength Training Factors:")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(.primary)
+                            
+                            factorRow(icon: "scalemass.fill", text: "Volume: Total weight lifted", color: "FF9500")
+                            factorRow(icon: "calendar", text: "Frequency: Training days per week", color: "FF9500")
+                            factorRow(icon: "square.grid.2x2.fill", text: "Variety: Different exercises", color: "FF9500")
+                            factorRow(icon: "arrow.up.right", text: "Intensity: Average weight used", color: "FF9500")
+                        }
+                        .padding(.top, 4)
+                        
+                        // Load level guide
+                        Text("Load Levels:")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.primary)
+                            .padding(.top, 8)
+                        
+                        VStack(alignment: .leading, spacing: 8) {
+                            loadLevelRow(level: "Very Low", range: "0-20", color: "4A90D9", description: "Light activity, good for recovery")
+                            loadLevelRow(level: "Low", range: "20-40", color: "34C759", description: "Moderate activity level")
+                            loadLevelRow(level: "Moderate", range: "40-60", color: "FFD60A", description: "Balanced training")
+                            loadLevelRow(level: "High", range: "60-80", color: "FF9500", description: "Intense training period")
                             loadLevelRow(level: "Very High", range: "80+", color: "FF3B30", description: "Consider extra recovery")
                         }
-                        .padding(.top, 8)
                     }
                     .padding(16)
                     .background(
@@ -861,6 +961,19 @@ struct TrainingLoadDetailSheet: View {
             }
         }
         .presentationBackground(.regularMaterial)
+    }
+    
+    private func factorRow(icon: String, text: String, color: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(Color(hex: color))
+                .frame(width: 16)
+            
+            Text(text)
+                .font(.system(size: 13))
+                .foregroundColor(.secondary)
+        }
     }
     
     private func loadLevelRow(level: String, range: String, color: String, description: String) -> some View {

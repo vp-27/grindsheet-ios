@@ -284,36 +284,121 @@ struct TrainingLoadCard: View {
                 }
                 
                 Spacer()
+                
+                // Source breakdown pill
+                if data.strengthLoadContribution > 0 || data.weeklyWorkouts > 0 {
+                    HStack(spacing: 4) {
+                        if data.strengthLoadContribution > 0 {
+                            Image(systemName: "dumbbell.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text("\(Int(data.strengthLoadContribution))%")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        if data.strengthLoadContribution > 0 && data.weeklyWorkouts > 0 {
+                            Text("•")
+                                .font(.system(size: 8))
+                                .foregroundColor(.secondary)
+                        }
+                        if data.weeklyWorkouts > 0 {
+                            Image(systemName: "heart.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text("\(Int(100 - data.strengthLoadContribution))%")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                    }
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule()
+                            .fill(Color(UIColor.tertiarySystemFill))
+                    )
+                }
             }
             
-            // Load bar
+            // Load bar with segmented colors showing contribution
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     // Background
                     RoundedRectangle(cornerRadius: 4)
                         .fill(Color(UIColor.tertiarySystemFill))
                     
-                    // Fill
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(
-                            LinearGradient(
-                                colors: loadGradientColors,
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: geo.size.width * min(data.currentLoad / 100, 1.0))
+                    // Combined fill with gradient
+                    HStack(spacing: 0) {
+                        // Strength portion (orange/red)
+                        if data.strengthLoadContribution > 0 {
+                            let strengthWidth = geo.size.width * min(data.currentLoad / 100, 1.0) * (data.strengthLoadContribution / 100)
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color(hex: "FF9500"), Color(hex: "FF6B00")],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: strengthWidth)
+                        }
+                        
+                        // Cardio/HealthKit portion (green/teal)
+                        if data.weeklyWorkouts > 0 {
+                            let cardioWidth = geo.size.width * min(data.currentLoad / 100, 1.0) * ((100 - data.strengthLoadContribution) / 100)
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color(hex: "34C759"), Color(hex: "00C7BE")],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: cardioWidth)
+                        }
+                        
+                        // If only strength (no HealthKit), show full bar
+                        if data.weeklyWorkouts == 0 && data.strengthLoadContribution > 0 {
+                            // Bar already shown above
+                        }
+                        
+                        // If only HealthKit (no strength logs), show original gradient
+                        if data.strengthLoadContribution == 0 && data.weeklyWorkouts > 0 {
+                            // Already covered above
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
             }
             .frame(height: 8)
             
-            // Stats row
-            HStack(spacing: 0) {
-                StatItem(value: "\(data.weeklyWorkouts)", label: "Workouts")
-                Spacer()
-                StatItem(value: "\(Int(data.weeklyMinutes))", label: "Minutes")
-                Spacer()
-                StatItem(value: "\(Int(data.weeklyCalories))", label: "Calories")
+            // Stats rows - Strength Training
+            if data.strengthSessions > 0 || data.exercisesLogged > 0 {
+                HStack(spacing: 0) {
+                    StatItemWithIcon(icon: "dumbbell.fill", value: "\(data.strengthSessions)", label: "Sessions", color: Color(hex: "FF9500"))
+                    Spacer()
+                    StatItemWithIcon(icon: "list.bullet", value: "\(data.exercisesLogged)", label: "Exercises", color: Color(hex: "FF9500"))
+                    Spacer()
+                    StatItemWithIcon(icon: "scalemass.fill", value: formatVolume(data.totalVolume), label: "Volume", color: Color(hex: "FF9500"))
+                }
+            }
+            
+            // Stats rows - HealthKit (Cardio)
+            if data.weeklyWorkouts > 0 {
+                HStack(spacing: 0) {
+                    StatItemWithIcon(icon: "figure.run", value: "\(data.weeklyWorkouts)", label: "Workouts", color: Color(hex: "34C759"))
+                    Spacer()
+                    StatItemWithIcon(icon: "clock.fill", value: "\(Int(data.weeklyMinutes))", label: "Minutes", color: Color(hex: "34C759"))
+                    Spacer()
+                    StatItemWithIcon(icon: "flame.fill", value: "\(Int(data.weeklyCalories))", label: "Calories", color: Color(hex: "34C759"))
+                }
+            }
+            
+            // If no data at all, show empty state hint
+            if data.strengthSessions == 0 && data.weeklyWorkouts == 0 {
+                HStack(spacing: 0) {
+                    StatItem(value: "0", label: "Sessions")
+                    Spacer()
+                    StatItem(value: "0", label: "Exercises")
+                    Spacer()
+                    StatItem(value: "0", label: "Volume")
+                }
             }
         }
         .padding(16)
@@ -339,6 +424,37 @@ struct TrainingLoadCard: View {
             Color(hex: "FF9500"),
             Color(hex: "FF3B30")
         ]
+    }
+    
+    private func formatVolume(_ volume: Double) -> String {
+        if volume >= 1000 {
+            return String(format: "%.1fk", volume / 1000)
+        }
+        return "\(Int(volume))"
+    }
+}
+
+// MARK: - Stat Item with Icon
+struct StatItemWithIcon: View {
+    let icon: String
+    let value: String
+    let label: String
+    var color: Color = .primary
+    
+    var body: some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(color.opacity(0.8))
+                Text(value)
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundColor(.primary)
+            }
+            Text(label)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundColor(.secondary)
+        }
     }
 }
 
@@ -578,11 +694,15 @@ struct HealthConnectPrompt: View {
         TrainingLoadCard(data: TrainingLoadData(
             currentLoad: 62,
             trend: .increasing,
-            weeklyWorkouts: 5,
-            weeklyMinutes: 245,
-            weeklyCalories: 1840,
+            weeklyWorkouts: 3,
+            weeklyMinutes: 145,
+            weeklyCalories: 840,
             sevenDayLoad: 310,
-            twentyEightDayLoad: 280
+            twentyEightDayLoad: 280,
+            strengthSessions: 4,
+            totalVolume: 24500,
+            exercisesLogged: 18,
+            strengthLoadContribution: 65
         ))
     }
     .padding()

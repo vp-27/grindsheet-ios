@@ -149,13 +149,19 @@ struct WorkoutSummary: Identifiable {
 
 // MARK: - Training Load
 struct TrainingLoadData {
-    let currentLoad: Double       // 0-100+ scale
+    let currentLoad: Double       // 0-100+ scale (combined)
     let trend: LoadTrend
-    let weeklyWorkouts: Int
-    let weeklyMinutes: Double
-    let weeklyCalories: Double
+    let weeklyWorkouts: Int       // HealthKit workouts
+    let weeklyMinutes: Double     // HealthKit minutes
+    let weeklyCalories: Double    // HealthKit calories
     let sevenDayLoad: Double
     let twentyEightDayLoad: Double
+    
+    // New: Exercise log specific metrics
+    let strengthSessions: Int      // Unique days with logged exercises
+    let totalVolume: Double        // Total weight lifted (weight × sets approximation)
+    let exercisesLogged: Int       // Total exercise logs this week
+    let strengthLoadContribution: Double  // Percentage of load from strength training
     
     enum LoadTrend: String {
         case increasing = "Increasing"
@@ -207,22 +213,26 @@ struct TrainingLoadData {
         weeklyMinutes: 0,
         weeklyCalories: 0,
         sevenDayLoad: 0,
-        twentyEightDayLoad: 0
+        twentyEightDayLoad: 0,
+        strengthSessions: 0,
+        totalVolume: 0,
+        exercisesLogged: 0,
+        strengthLoadContribution: 0
     )
     
-    // Calculate training load from workouts
-    static func calculate(from workouts: [HKWorkout]) -> TrainingLoadData {
+    // MARK: - Combined calculation from HealthKit + Exercise Logs
+    static func calculate(from workouts: [HKWorkout], exerciseLogs: [ExerciseLog] = []) -> TrainingLoadData {
         let calendar = Calendar.current
         let now = Date()
         let sevenDaysAgo = calendar.date(byAdding: .day, value: -7, to: now)!
         let twentyEightDaysAgo = calendar.date(byAdding: .day, value: -28, to: now)!
         
-        // Last 7 days workouts
+        // ========== HEALTHKIT WORKOUTS ==========
         let recentWorkouts = workouts.filter { $0.startDate >= sevenDaysAgo }
         let olderWorkouts = workouts.filter { $0.startDate >= twentyEightDaysAgo && $0.startDate < sevenDaysAgo }
         
-        // Calculate load scores (duration in minutes * intensity factor based on calories)
-        func loadScore(for workouts: [HKWorkout]) -> Double {
+        // HealthKit load score (duration × intensity)
+        func healthKitLoadScore(for workouts: [HKWorkout]) -> Double {
             return workouts.reduce(0) { total, workout in
                 let minutes = workout.duration / 60
                 let calories = workout.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0
@@ -232,26 +242,76 @@ struct TrainingLoadData {
             }
         }
         
-        let sevenDayLoad = loadScore(for: recentWorkouts)
-        let twentyOneDayLoad = loadScore(for: olderWorkouts) / 3.0 // Average per week
+        let healthKitSevenDayLoad = healthKitLoadScore(for: recentWorkouts)
+        let healthKitOlderLoad = healthKitLoadScore(for: olderWorkouts) / 3.0
         
-        // Current load is a weighted combination
-        let currentLoad = min((sevenDayLoad / 5.0), 100) // Normalize to 0-100 scale
+        // ========== EXERCISE LOGS (Strength Training) ==========
+        let recentLogs = exerciseLogs.filter { $0.timestamp >= sevenDaysAgo }
+        let olderLogs = exerciseLogs.filter { $0.timestamp >= twentyEightDaysAgo && $0.timestamp < sevenDaysAgo }
         
-        // Determine trend
+        // Strength training load calculation:
+        // - Volume = weight × estimated sets (we approximate 3 sets per log)
+        // - Frequency bonus = number of unique training days
+        // - Progressive overload bonus = variance in weights (indicates pushing limits)
+        func strengthLoadScore(for logs: [ExerciseLog]) -> Double {
+            guard !logs.isEmpty else { return 0 }
+            
+            // 1. Volume component: total weight lifted (approximating 3 sets × 10 reps per log)
+            //    This gives us "tonnage" which is a key strength training metric
+            let totalVolume = logs.reduce(0.0) { $0 + ($1.weight * 30) } // weight × 30 (3 sets × 10 reps)
+            let volumeScore = min(totalVolume / 50000, 50) // Normalize: 50k lbs = 50 points max
+            
+            // 2. Frequency component: unique training days
+            let uniqueDays = Set(logs.map { calendar.startOfDay(for: $0.timestamp) }).count
+            let frequencyScore = Double(uniqueDays) * 5 // 5 points per training day
+            
+            // 3. Exercise variety: different exercises hit different muscle groups = more load
+            let uniqueExercises = Set(logs.map { $0.exerciseId }).count
+            let varietyScore = Double(uniqueExercises) * 2 // 2 points per unique exercise
+            
+            // 4. Intensity bonus: higher average weight = more demanding
+            let avgWeight = logs.reduce(0.0) { $0 + $1.weight } / Double(logs.count)
+            let intensityScore = min(avgWeight / 50, 10) // Normalize: 500lb avg = 10 points max
+            
+            return volumeScore + frequencyScore + varietyScore + intensityScore
+        }
+        
+        let strengthSevenDayLoad = strengthLoadScore(for: recentLogs)
+        let strengthOlderLoad = strengthLoadScore(for: olderLogs) / 3.0
+        
+        // ========== COMBINED LOAD ==========
+        // Weight strength training more heavily since this is a strength training app
+        // 60% strength, 40% cardio/HealthKit
+        let combinedSevenDayLoad = (strengthSevenDayLoad * 0.6) + (healthKitSevenDayLoad * 0.4)
+        let combinedOlderLoad = (strengthOlderLoad * 0.6) + (healthKitOlderLoad * 0.4)
+        
+        // Current load normalized to 0-100 scale
+        let currentLoad = min(combinedSevenDayLoad, 100)
+        
+        // Trend based on combined data
         let trend: LoadTrend
-        if sevenDayLoad > twentyOneDayLoad * 1.2 {
+        if combinedSevenDayLoad > combinedOlderLoad * 1.2 {
             trend = .increasing
-        } else if sevenDayLoad < twentyOneDayLoad * 0.8 {
+        } else if combinedSevenDayLoad < combinedOlderLoad * 0.8 {
             trend = .decreasing
         } else {
             trend = .steady
         }
         
-        // Weekly stats
+        // ========== STATS ==========
+        // HealthKit stats
         let weeklyWorkouts = recentWorkouts.count
         let weeklyMinutes = recentWorkouts.reduce(0) { $0 + $1.duration } / 60
         let weeklyCalories = recentWorkouts.reduce(0) { $0 + ($1.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0) }
+        
+        // Exercise log stats
+        let strengthSessions = Set(recentLogs.map { calendar.startOfDay(for: $0.timestamp) }).count
+        let totalVolume = recentLogs.reduce(0.0) { $0 + ($1.weight * 30) } // Approximate tonnage
+        let exercisesLogged = recentLogs.count
+        
+        // Contribution percentage
+        let totalRawLoad = strengthSevenDayLoad + healthKitSevenDayLoad
+        let strengthContribution = totalRawLoad > 0 ? (strengthSevenDayLoad / totalRawLoad) * 100 : 0
         
         return TrainingLoadData(
             currentLoad: currentLoad,
@@ -259,8 +319,12 @@ struct TrainingLoadData {
             weeklyWorkouts: weeklyWorkouts,
             weeklyMinutes: weeklyMinutes,
             weeklyCalories: weeklyCalories,
-            sevenDayLoad: sevenDayLoad,
-            twentyEightDayLoad: twentyOneDayLoad
+            sevenDayLoad: combinedSevenDayLoad,
+            twentyEightDayLoad: combinedOlderLoad,
+            strengthSessions: strengthSessions,
+            totalVolume: totalVolume,
+            exercisesLogged: exercisesLogged,
+            strengthLoadContribution: strengthContribution
         )
     }
 }
