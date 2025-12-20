@@ -5,12 +5,15 @@ import Charts
 struct DashboardView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var appViewModel: AppViewModel
+    @EnvironmentObject var healthViewModel: HealthViewModel
     
     @State private var selectedCategoryId: UUID?
     @State private var timeframe: AppViewModel.Timeframe = .twoWeeks
     @State private var searchQuery: String = ""
     @State private var chartScrubData: ChartScrubData?
     @State private var isSearchExpanded: Bool = false
+    @State private var showActivityPopup: Bool = false
+    @State private var showTrainingLoadPopup: Bool = false
     @FocusState private var isSearchFocused: Bool
     
     // Streak calculation
@@ -126,17 +129,16 @@ struct DashboardView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 24) {
+                LazyVStack(alignment: .leading, spacing: 20) {
                     // Header + Chart section - tooltip replaces header when scrubbing
-                    VStack(alignment: .leading, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 16) {
                         // Show either the tooltip OR the header (not both stacked)
                         if let scrubData = chartScrubData {
                             scrubTooltipOverlay(scrubData: scrubData)
                                 .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                         } else {
-                            // Header
+                            // Main Header with integrated health indicators
                             headerSection
-                                .padding(.top, 8)
                                 .transition(.opacity)
                         }
                         
@@ -147,10 +149,9 @@ struct DashboardView: View {
                     
                     // Category Filter
                     categoryFilterSection
-                        .padding(.top, 8)
                     
-                    // Exercise Grid
-                    exerciseGridSection
+                    // MARK: - Integrated Feed (Health + Exercises)
+                    integratedFeedSection
                 }
                 .padding(.bottom, 100)
             }
@@ -159,8 +160,217 @@ struct DashboardView: View {
                 if let userId = authViewModel.user?.id {
                     await appViewModel.fetchLogs(userId: userId)
                 }
+                // Also refresh health data
+                await healthViewModel.fetchAllHealthData()
+            }
+            .task {
+                // Fetch health data when view appears
+                if healthViewModel.isHealthEnabled && healthViewModel.isAuthorized {
+                    await healthViewModel.fetchAllHealthData()
+                }
+            }
+            .sheet(isPresented: $showActivityPopup) {
+                ActivityDetailSheet(healthViewModel: healthViewModel)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showTrainingLoadPopup) {
+                TrainingLoadDetailSheet(data: healthViewModel.trainingLoad)
+                    .presentationDetents([.medium])
+                    .presentationDragIndicator(.visible)
             }
         }
+    }
+    
+    // MARK: - Header Section (Large title + Health indicators)
+    private var headerSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Top row: Title + Streak + Health indicators
+            HStack(alignment: .center, spacing: 12) {
+                // Progress Title
+                Text(progressTitle)
+                    .font(.system(size: 28, weight: .bold))
+                    .foregroundColor(progressTitleColor)
+                
+                Spacer()
+                
+                // Health indicators row (only if connected)
+                if healthViewModel.isHealthEnabled && healthViewModel.isAuthorized {
+                    HStack(spacing: 8) {
+                        // Training Load indicator (tappable)
+                        if healthViewModel.showTrainingLoad && healthViewModel.trainingLoad.currentLoad > 0 {
+                            Button {
+                                showTrainingLoadPopup = true
+                            } label: {
+                                TrainingLoadIndicator(data: healthViewModel.trainingLoad)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        
+                        // Activity Rings (tappable)
+                        if healthViewModel.showActivityRings {
+                            Button {
+                                showActivityPopup = true
+                            } label: {
+                                ActivityRingsView(
+                                    data: healthViewModel.activityRings,
+                                    size: 36,
+                                    lineWidth: 4,
+                                    showLabels: false
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                } else if !healthViewModel.isHealthEnabled || !healthViewModel.isAuthorized {
+                    // Connect Health button (compact)
+                    Button {
+                        Task {
+                            await healthViewModel.requestAuthorization()
+                        }
+                    } label: {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 28, height: 28)
+                            .background(
+                                Circle()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [Color(hex: "FF2D55"), Color(hex: "FF6B6B")],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                            )
+                    }
+                }
+                
+                // Streak Badge
+                StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
+            }
+            
+            // Bottom row: Percentage + Timeframe picker
+            HStack(alignment: .center) {
+                if let gain = chartPercentGain {
+                    Text(gain.signedPercentage)
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
+                }
+                
+                Spacer()
+                
+                TimeframePicker(selection: $timeframe)
+                    .frame(width: 140)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+    }
+    
+    // MARK: - Integrated Feed Section
+    private var integratedFeedSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if exerciseProgressItems.isEmpty && !hasHealthData {
+                EmptyStateView(
+                    icon: searchQuery.isEmpty ? "dumbbell.fill" : "magnifyingglass",
+                    title: searchQuery.isEmpty ? "No Progress Data Yet" : "No Results",
+                    message: searchQuery.isEmpty ?
+                        "Start logging your workouts to see progress!" :
+                        "No exercises match \"\(searchQuery)\""
+                )
+                .padding(.horizontal, 20)
+            } else {
+                VStack(spacing: 10) {
+                    // Interleave health cards with exercise cards
+                    let feedItems = buildIntegratedFeed()
+                    
+                    ForEach(feedItems) { item in
+                        switch item {
+                        case .exercise(let exerciseItem):
+                            let categoryIndex = appViewModel.categories.firstIndex { $0.id == exerciseItem.exercise.categoryId } ?? 0
+                            let color = Color.categoryColor(for: categoryIndex)
+                            
+                            NavigationLink(destination: ExerciseSpecificView(exercise: exerciseItem.exercise)) {
+                                ExerciseCard(
+                                    exerciseName: exerciseItem.exercise.name,
+                                    weight: exerciseItem.currentWeight,
+                                    categoryColor: color,
+                                    percentGain: exerciseItem.percentGain,
+                                    isPR: exerciseItem.isPR,
+                                    timestamp: exerciseItem.lastLogTimestamp,
+                                    miniChartData: exerciseItem.miniChartData.isEmpty ? nil : exerciseItem.miniChartData
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            
+                        case .healthMetric(let type, let value, let subtitle):
+                            HealthMetricCard(type: type, value: value, subtitle: subtitle)
+                            
+                        case .workout(let workout):
+                            WorkoutRow(workout: workout)
+                            
+                        case .trainingLoad(let data):
+                            TrainingLoadCard(data: data)
+                        }
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+    }
+    
+    // Helper to check if we have health data to show
+    private var hasHealthData: Bool {
+        guard healthViewModel.isHealthEnabled && healthViewModel.isAuthorized else { return false }
+        return healthViewModel.todayMetrics.steps > 0 ||
+               healthViewModel.todayMetrics.heartRate > 0 ||
+               healthViewModel.todayMetrics.sleepHours > 0 ||
+               !healthViewModel.todayWorkouts.isEmpty ||
+               healthViewModel.trainingLoad.currentLoad > 0
+    }
+    
+    // Build an integrated feed mixing health and exercise data
+    private func buildIntegratedFeed() -> [IntegratedFeedItem] {
+        var items: [IntegratedFeedItem] = []
+        
+        // Add exercise items
+        for exerciseItem in exerciseProgressItems {
+            items.append(.exercise(exerciseItem))
+        }
+        
+        // If health is enabled, intersperse health data (but NOT training load - it's in header now)
+        if healthViewModel.isHealthEnabled && healthViewModel.isAuthorized {
+            // Add health metrics in pairs
+            var healthMetrics: [IntegratedFeedItem] = []
+            
+            if healthViewModel.todayMetrics.heartRate > 0 {
+                let subtitle = healthViewModel.todayMetrics.restingHeartRate > 0 ?
+                    "Resting: \(Int(healthViewModel.todayMetrics.restingHeartRate))" : nil
+                healthMetrics.append(.healthMetric(.heartRate, healthViewModel.todayMetrics.heartRate, subtitle))
+            }
+            
+            if healthViewModel.todayMetrics.sleepHours > 0 {
+                healthMetrics.append(.healthMetric(.sleep, healthViewModel.todayMetrics.sleepHours, nil))
+            }
+            
+            if healthViewModel.todayMetrics.distance > 0 {
+                healthMetrics.append(.healthMetric(.distance, healthViewModel.todayMetrics.distance, nil))
+            }
+            
+            // Insert health metrics after position 3 (or end)
+            let healthInsertIndex = min(3, items.count)
+            for (offset, metric) in healthMetrics.enumerated() {
+                items.insert(metric, at: min(healthInsertIndex + offset, items.count))
+            }
+            
+            // Add today's workouts near the end
+            for workout in healthViewModel.todayWorkouts {
+                items.append(.workout(workout))
+            }
+        }
+        
+        return items
     }
     
     // MARK: - Scrub Tooltip Overlay
@@ -308,38 +518,6 @@ struct DashboardView: View {
         return .primary
     }
     
-    // MARK: - Header Section
-    private var headerSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Top row: Title + Streak
-            HStack(alignment: .center) {
-                Text(progressTitle)
-                    .font(.system(size: 28, weight: .bold))
-                    .foregroundColor(progressTitleColor)
-                
-                Spacer()
-                
-                StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
-            }
-            
-            // Bottom row: Percentage + Timeframe picker
-            HStack(alignment: .center) {
-                if let gain = chartPercentGain {
-                    Text(gain.signedPercentage)
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
-                }
-                
-                Spacer()
-                
-                TimeframePicker(selection: $timeframe)
-                    .frame(width: 140)
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 16)
-    }
-    
     // MARK: - Chart Section
     private var chartSection: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -477,42 +655,209 @@ struct DashboardView: View {
             .padding(.horizontal, 20)
         }
     }
+}
+
+// MARK: - Integrated Feed Item
+enum IntegratedFeedItem: Identifiable {
+    case exercise(ExerciseProgressItem)
+    case healthMetric(HealthMetricType, Double, String?)
+    case workout(WorkoutSummary)
+    case trainingLoad(TrainingLoadData)
     
-    // MARK: - Exercise Grid Section
-    private var exerciseGridSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if exerciseProgressItems.isEmpty {
-                EmptyStateView(
-                    icon: searchQuery.isEmpty ? "dumbbell.fill" : "magnifyingglass",
-                    title: searchQuery.isEmpty ? "No Progress Data Yet" : "No Results",
-                    message: searchQuery.isEmpty ?
-                        "Start logging your workouts to see progress!" :
-                        "No exercises match \"\(searchQuery)\""
-                )
-                .padding(.horizontal, 20)
-            } else {
-                // Apple Health style - single column list
-                VStack(spacing: 10) {
-                    ForEach(exerciseProgressItems) { item in
-                        let categoryIndex = appViewModel.categories.firstIndex { $0.id == item.exercise.categoryId } ?? 0
-                        let color = Color.categoryColor(for: categoryIndex)
-                        
-                        NavigationLink(destination: ExerciseSpecificView(exercise: item.exercise)) {
-                            ExerciseCard(
-                                exerciseName: item.exercise.name,
-                                weight: item.currentWeight,
-                                categoryColor: color,
-                                percentGain: item.percentGain,
-                                isPR: item.isPR,
-                                timestamp: item.lastLogTimestamp,
-                                miniChartData: item.miniChartData.isEmpty ? nil : item.miniChartData
+    var id: String {
+        switch self {
+        case .exercise(let item): return "exercise-\(item.id)"
+        case .healthMetric(let type, _, _): return "health-\(type.rawValue)"
+        case .workout(let workout): return "workout-\(workout.id)"
+        case .trainingLoad: return "training-load"
+        }
+    }
+}
+
+// MARK: - Training Load Indicator (Compact for header)
+struct TrainingLoadIndicator: View {
+    let data: TrainingLoadData
+    
+    var body: some View {
+        HStack(spacing: 4) {
+            // Mini progress bar
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(Color(UIColor.tertiarySystemFill))
+                    .frame(width: 24, height: 6)
+                
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(Color(hex: data.loadLevel.color))
+                    .frame(width: 24 * min(data.currentLoad / 100, 1.0), height: 6)
+            }
+            
+            Text("\(Int(data.currentLoad))")
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .foregroundColor(Color(hex: data.loadLevel.color))
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color(hex: data.loadLevel.color).opacity(0.15))
+        )
+    }
+}
+
+// MARK: - Activity Detail Sheet
+struct ActivityDetailSheet: View {
+    @ObservedObject var healthViewModel: HealthViewModel
+    @Environment(\.dismiss) private var dismiss
+    
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 20) {
+                    // Large Activity Rings
+                    ActivityRingsCard(data: healthViewModel.activityRings)
+                    
+                    // Health Metrics Grid
+                    let columns = [
+                        GridItem(.flexible(), spacing: 12),
+                        GridItem(.flexible(), spacing: 12)
+                    ]
+                    
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        if healthViewModel.todayMetrics.steps > 0 {
+                            HealthMetricCard(
+                                type: .steps,
+                                value: healthViewModel.todayMetrics.steps
                             )
                         }
-                        .buttonStyle(.plain)
+                        
+                        if healthViewModel.todayMetrics.heartRate > 0 {
+                            HealthMetricCard(
+                                type: .heartRate,
+                                value: healthViewModel.todayMetrics.heartRate,
+                                subtitle: healthViewModel.todayMetrics.restingHeartRate > 0 ?
+                                    "Resting: \(Int(healthViewModel.todayMetrics.restingHeartRate))" : nil
+                            )
+                        }
+                        
+                        if healthViewModel.todayMetrics.sleepHours > 0 {
+                            HealthMetricCard(
+                                type: .sleep,
+                                value: healthViewModel.todayMetrics.sleepHours
+                            )
+                        }
+                        
+                        if healthViewModel.todayMetrics.distance > 0 {
+                            HealthMetricCard(
+                                type: .distance,
+                                value: healthViewModel.todayMetrics.distance
+                            )
+                        }
+                    }
+                    
+                    // Today's Workouts
+                    if !healthViewModel.todayWorkouts.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Today's Workouts")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundColor(.primary)
+                            
+                            ForEach(healthViewModel.todayWorkouts) { workout in
+                                WorkoutRow(workout: workout)
+                            }
+                        }
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(20)
             }
+            .background(Color(UIColor.systemGroupedBackground))
+            .navigationTitle("Today's Activity")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Training Load Detail Sheet
+struct TrainingLoadDetailSheet: View {
+    let data: TrainingLoadData
+    @Environment(\.dismiss) private var dismiss
+    
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 20) {
+                    // Main Training Load Card
+                    TrainingLoadCard(data: data)
+                    
+                    // Explanation
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("About Training Load")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundColor(.primary)
+                        
+                        Text("Training load measures your workout intensity over the past week. It's calculated from workout duration and intensity.")
+                            .font(.system(size: 14))
+                            .foregroundColor(.secondary)
+                        
+                        // Load level guide
+                        VStack(alignment: .leading, spacing: 8) {
+                            loadLevelRow(level: "Low", range: "0-30", color: "4A90D9", description: "Light activity, good for recovery")
+                            loadLevelRow(level: "Moderate", range: "30-60", color: "34C759", description: "Balanced training")
+                            loadLevelRow(level: "High", range: "60-80", color: "FFD60A", description: "Intense training period")
+                            loadLevelRow(level: "Very High", range: "80+", color: "FF3B30", description: "Consider extra recovery")
+                        }
+                        .padding(.top, 8)
+                    }
+                    .padding(16)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color(UIColor.secondarySystemBackground))
+                    )
+                }
+                .padding(20)
+            }
+            .background(Color(UIColor.systemGroupedBackground))
+            .navigationTitle("Training Load")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+        }
+    }
+    
+    private func loadLevelRow(level: String, range: String, color: String, description: String) -> some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 3)
+                .fill(Color(hex: color))
+                .frame(width: 4, height: 32)
+            
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(level)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.primary)
+                    Text("(\(range))")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+                Text(description)
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+            }
+            
+            Spacer()
         }
     }
 }

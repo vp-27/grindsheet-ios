@@ -4,6 +4,7 @@ import Supabase
 struct SettingsView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var appViewModel: AppViewModel
+    @EnvironmentObject var healthViewModel: HealthViewModel
     @Environment(\.colorScheme) var colorScheme
     
     @State private var showLogoutConfirmation = false
@@ -15,6 +16,9 @@ struct SettingsView: View {
                 LazyVStack(spacing: 24) {
                     // Profile Card
                     profileSection
+                    
+                    // Apple Health Section
+                    healthSection
                     
                     // Appearance Section
                     appearanceSection
@@ -89,6 +93,126 @@ struct SettingsView: View {
         .padding(.vertical, 28)
         .background(Color(UIColor.secondarySystemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+    
+    // MARK: - Apple Health Section
+    private var healthSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SettingsSectionHeader(icon: "heart.fill", iconColor: Color(hex: "FF2D55"), title: "Apple Health")
+            
+            VStack(spacing: 0) {
+                // Connection status / Connect button
+                if healthViewModel.isHealthDataAvailable {
+                    if healthViewModel.isAuthorized {
+                        // Connected status
+                        HStack(spacing: 14) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 22))
+                                .foregroundColor(Color(hex: "34C759"))
+                            
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Connected")
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundColor(.primary)
+                                Text("Health data is syncing")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(.secondary)
+                            }
+                            
+                            Spacer()
+                        }
+                        .padding(14)
+                        
+                        Divider()
+                            .padding(.leading, 52)
+                        
+                        // Show Activity Rings toggle
+                        HealthSettingsToggle(
+                            icon: "circle.circle",
+                            iconColor: Color(hex: "FF2D55"),
+                            title: "Activity Rings",
+                            subtitle: "Show rings on dashboard",
+                            isOn: $healthViewModel.showActivityRings
+                        )
+                        
+                        Divider()
+                            .padding(.leading, 52)
+                        
+                        // Show Training Load toggle
+                        HealthSettingsToggle(
+                            icon: "chart.bar.fill",
+                            iconColor: Color(hex: "FF9500"),
+                            title: "Training Load",
+                            subtitle: "Show workout intensity",
+                            isOn: $healthViewModel.showTrainingLoad
+                        )
+                    } else {
+                        // Not connected - show connect button
+                        Button {
+                            Task {
+                                await healthViewModel.requestAuthorization()
+                            }
+                        } label: {
+                            HStack(spacing: 14) {
+                                ZStack {
+                                    Circle()
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [Color(hex: "FF2D55"), Color(hex: "FF6B6B")],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            )
+                                        )
+                                        .frame(width: 36, height: 36)
+                                    
+                                    Image(systemName: "heart.fill")
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundColor(.white)
+                                }
+                                
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Connect Apple Health")
+                                        .font(.system(size: 16, weight: .medium))
+                                        .foregroundColor(.primary)
+                                    Text("View activity, workouts & more")
+                                        .font(.system(size: 12))
+                                        .foregroundColor(.secondary)
+                                }
+                                
+                                Spacer()
+                                
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(.secondary.opacity(0.5))
+                            }
+                            .padding(14)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } else {
+                    // Health not available
+                    HStack(spacing: 14) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 22))
+                            .foregroundColor(Color(hex: "FF9500"))
+                        
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Not Available")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.primary)
+                            Text("Health data unavailable on this device")
+                                .font(.system(size: 12))
+                                .foregroundColor(.secondary)
+                        }
+                        
+                        Spacer()
+                    }
+                    .padding(14)
+                }
+            }
+            .background(Color(UIColor.secondarySystemBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
     }
     
     // MARK: - Appearance Section
@@ -320,6 +444,42 @@ struct SettingsInfoRow: View {
                 .foregroundColor(.secondary)
         }
         .padding(16)
+    }
+}
+
+// MARK: - Health Settings Toggle
+struct HealthSettingsToggle: View {
+    let icon: String
+    let iconColor: Color
+    let title: String
+    let subtitle: String
+    @Binding var isOn: Bool
+    
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: 18))
+                .foregroundColor(iconColor)
+                .frame(width: 36, height: 36)
+                .background(iconColor.opacity(0.12))
+                .clipShape(Circle())
+            
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 16))
+                    .foregroundColor(.primary)
+                Text(subtitle)
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+            }
+            
+            Spacer()
+            
+            Toggle("", isOn: $isOn)
+                .labelsHidden()
+                .tint(iconColor)
+        }
+        .padding(14)
     }
 }
 

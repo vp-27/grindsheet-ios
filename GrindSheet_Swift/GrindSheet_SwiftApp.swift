@@ -11,6 +11,7 @@ import SwiftUI
 struct GrindSheet_SwiftApp: App {
     @StateObject private var authViewModel = AuthViewModel()
     @StateObject private var appViewModel = AppViewModel()
+    @StateObject private var healthViewModel = HealthViewModel()
     @AppStorage("preferredColorScheme") private var preferredColorScheme: String = "system"
     
     var colorScheme: ColorScheme? {
@@ -31,6 +32,7 @@ struct GrindSheet_SwiftApp: App {
                     MainTabView()
                         .environmentObject(authViewModel)
                         .environmentObject(appViewModel)
+                        .environmentObject(healthViewModel)
                 } else {
                     LoginView()
                         .environmentObject(authViewModel)
