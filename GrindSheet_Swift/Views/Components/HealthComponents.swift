@@ -370,28 +370,49 @@ struct TrainingLoadCard: View {
             
             // Stats rows - Strength Training (from GrindSheet + Watch)
             if data.strengthSessions > 0 || data.exercisesLogged > 0 || data.strengthMinutes > 0 {
-                HStack(spacing: 0) {
-                    StatItemWithIcon(icon: "dumbbell.fill", value: "\(data.strengthSessions)", label: "Sessions", color: Color(hex: "FF9500"))
-                    Spacer()
-                    StatItemWithIcon(icon: "scalemass.fill", value: formatVolume(data.totalVolume), label: "Volume", color: Color(hex: "FF9500"))
-                    Spacer()
-                    // Show strength workout time if tracked on watch
-                    if data.strengthMinutes > 0 {
-                        StatItemWithIcon(icon: "clock.fill", value: "\(Int(data.strengthMinutes))", label: "Minutes", color: Color(hex: "FF9500"))
-                    } else {
-                        StatItemWithIcon(icon: "list.bullet", value: "\(data.exercisesLogged)", label: "Logged", color: Color(hex: "FF9500"))
+                VStack(alignment: .leading, spacing: 6) {
+                    // Section header
+                    HStack(spacing: 4) {
+                        Image(systemName: "dumbbell.fill")
+                            .font(.system(size: 9, weight: .bold))
+                        Text("STRENGTH")
+                            .font(.system(size: 9, weight: .bold))
+                    }
+                    .foregroundColor(Color(hex: "FF9500"))
+                    
+                    HStack(spacing: 0) {
+                        StatItemCompact(value: "\(data.strengthSessions)", label: "Sessions")
+                        Spacer()
+                        StatItemCompact(value: formatVolume(data.totalVolume), label: "Volume")
+                        Spacer()
+                        StatItemCompact(value: "\(Int(data.strengthMinutes))", label: "Min")
+                        Spacer()
+                        StatItemCompact(value: "\(Int(data.strengthCalories))", label: "Cal")
                     }
                 }
             }
             
             // Stats rows - Cardio (from HealthKit) - only show if there are cardio workouts
             if data.weeklyWorkouts > 0 {
-                HStack(spacing: 0) {
-                    StatItemWithIcon(icon: "figure.run", value: "\(data.weeklyWorkouts)", label: "Cardio", color: Color(hex: "34C759"))
-                    Spacer()
-                    StatItemWithIcon(icon: "clock.fill", value: "\(Int(data.weeklyMinutes - data.strengthMinutes))", label: "Minutes", color: Color(hex: "34C759"))
-                    Spacer()
-                    StatItemWithIcon(icon: "flame.fill", value: "\(Int(data.weeklyCalories - data.strengthCalories))", label: "Burned", color: Color(hex: "34C759"))
+                VStack(alignment: .leading, spacing: 6) {
+                    // Section header
+                    HStack(spacing: 4) {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 9, weight: .bold))
+                        Text("CARDIO")
+                            .font(.system(size: 9, weight: .bold))
+                    }
+                    .foregroundColor(Color(hex: "34C759"))
+                    
+                    HStack(spacing: 0) {
+                        StatItemCompact(value: "\(data.weeklyWorkouts)", label: "Workouts")
+                        Spacer()
+                        StatItemCompact(value: "\(Int(data.weeklyMinutes - data.strengthMinutes))", label: "Min")
+                        Spacer()
+                        StatItemCompact(value: "\(Int(data.weeklyCalories - data.strengthCalories))", label: "Cal")
+                        Spacer()
+                        Color.clear.frame(width: 50) // Balance the layout
+                    }
                 }
             }
             
@@ -476,6 +497,24 @@ struct StatItem: View {
                 .font(.system(size: 10, weight: .medium))
                 .foregroundColor(.secondary)
         }
+    }
+}
+
+// Compact stat item for tighter layouts (4 items in a row)
+struct StatItemCompact: View {
+    let value: String
+    let label: String
+    
+    var body: some View {
+        VStack(spacing: 1) {
+            Text(value)
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .foregroundColor(.primary)
+            Text(label)
+                .font(.system(size: 9, weight: .medium))
+                .foregroundColor(.secondary)
+        }
+        .frame(minWidth: 50)
     }
 }
 
