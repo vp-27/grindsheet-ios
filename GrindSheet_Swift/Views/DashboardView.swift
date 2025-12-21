@@ -904,6 +904,11 @@ struct TrainingLoadDetailSheet: View {
                         )
                     }
                     
+                    // Training Load History Chart
+                    if !data.dailyLoadHistory.isEmpty {
+                        TrainingLoadHistoryChart(history: data.dailyLoadHistory)
+                    }
+                    
                     // Explanation
                     VStack(alignment: .leading, spacing: 12) {
                         Text("About Training Load")
@@ -913,6 +918,22 @@ struct TrainingLoadDetailSheet: View {
                         Text("Training load combines your strength training from GrindSheet with cardio from Apple Health. It considers workout volume, frequency, intensity, and exercise variety.")
                             .font(.system(size: 14))
                             .foregroundColor(.secondary)
+                        
+                        // Note about double-counting prevention
+                        HStack(spacing: 8) {
+                            Image(systemName: "info.circle.fill")
+                                .font(.system(size: 12))
+                                .foregroundColor(.blue)
+                            Text("Strength workouts from Apple Health are excluded to avoid double-counting with your logged exercises.")
+                                .font(.system(size: 12))
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(Color.blue.opacity(0.1))
+                        )
+                        .padding(.top, 4)
                         
                         // How it's calculated
                         VStack(alignment: .leading, spacing: 8) {
@@ -998,6 +1019,137 @@ struct TrainingLoadDetailSheet: View {
             
             Spacer()
         }
+    }
+}
+
+// MARK: - Training Load History Chart
+struct TrainingLoadHistoryChart: View {
+    let history: [TrainingLoadData.DailyLoad]
+    
+    private let calendar = Calendar.current
+    
+    // Calculate max load for scaling
+    private var maxLoad: Double {
+        max(history.map { $0.totalLoad }.max() ?? 1, 1)
+    }
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Header
+            HStack {
+                Text("Load History")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(.primary)
+                
+                Spacer()
+                
+                Text("Last 14 days")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+            
+            // Chart
+            if #available(iOS 16.0, *) {
+                Chart {
+                    ForEach(history) { day in
+                        // Strength bars
+                        BarMark(
+                            x: .value("Date", day.date, unit: .day),
+                            y: .value("Load", day.strengthLoad)
+                        )
+                        .foregroundStyle(Color(hex: "FF9500").gradient)
+                        .cornerRadius(3)
+                        
+                        // Cardio bars stacked on top
+                        BarMark(
+                            x: .value("Date", day.date, unit: .day),
+                            y: .value("Load", day.cardioLoad)
+                        )
+                        .foregroundStyle(Color(hex: "34C759").gradient)
+                        .cornerRadius(3)
+                    }
+                }
+                .chartXAxis {
+                    AxisMarks(values: .stride(by: .day, count: 2)) { value in
+                        if let date = value.as(Date.self) {
+                            AxisValueLabel {
+                                Text(date, format: .dateTime.day())
+                                    .font(.system(size: 10))
+                            }
+                        }
+                    }
+                }
+                .chartYAxis {
+                    AxisMarks(position: .leading) { value in
+                        AxisValueLabel {
+                            if let load = value.as(Double.self) {
+                                Text("\(Int(load))")
+                                    .font(.system(size: 10))
+                            }
+                        }
+                    }
+                }
+                .frame(height: 160)
+            } else {
+                // Fallback for older iOS - simple bar chart
+                HStack(alignment: .bottom, spacing: 4) {
+                    ForEach(history) { day in
+                        VStack(spacing: 2) {
+                            // Stacked bars
+                            VStack(spacing: 0) {
+                                // Cardio (top)
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(Color(hex: "34C759"))
+                                    .frame(height: max(CGFloat(day.cardioLoad / maxLoad) * 100, 0))
+                                
+                                // Strength (bottom)
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(Color(hex: "FF9500"))
+                                    .frame(height: max(CGFloat(day.strengthLoad / maxLoad) * 100, day.strengthLoad > 0 ? 4 : 0))
+                            }
+                            .frame(maxHeight: 120)
+                            
+                            // Day label (only every 2 days)
+                            if history.firstIndex(where: { $0.id == day.id })! % 2 == 0 {
+                                Text(day.date, format: .dateTime.day())
+                                    .font(.system(size: 8))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .frame(height: 140)
+            }
+            
+            // Legend
+            HStack(spacing: 16) {
+                HStack(spacing: 6) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(Color(hex: "FF9500"))
+                        .frame(width: 12, height: 12)
+                    Text("Strength")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+                
+                HStack(spacing: 6) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(Color(hex: "34C759"))
+                        .frame(width: 12, height: 12)
+                    Text("Cardio")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(.regularMaterial)
+        )
     }
 }
 

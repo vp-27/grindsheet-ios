@@ -702,7 +702,8 @@ struct HealthConnectPrompt: View {
             strengthSessions: 4,
             totalVolume: 24500,
             exercisesLogged: 18,
-            strengthLoadContribution: 65
+            strengthLoadContribution: 65,
+            dailyLoadHistory: []
         ))
     }
     .padding()
