@@ -368,30 +368,35 @@ struct TrainingLoadCard: View {
             }
             .frame(height: 8)
             
-            // Stats rows - Strength Training
-            if data.strengthSessions > 0 || data.exercisesLogged > 0 {
+            // Stats rows - Strength Training (from GrindSheet + Watch)
+            if data.strengthSessions > 0 || data.exercisesLogged > 0 || data.strengthMinutes > 0 {
                 HStack(spacing: 0) {
                     StatItemWithIcon(icon: "dumbbell.fill", value: "\(data.strengthSessions)", label: "Sessions", color: Color(hex: "FF9500"))
                     Spacer()
-                    StatItemWithIcon(icon: "list.bullet", value: "\(data.exercisesLogged)", label: "Exercises", color: Color(hex: "FF9500"))
-                    Spacer()
                     StatItemWithIcon(icon: "scalemass.fill", value: formatVolume(data.totalVolume), label: "Volume", color: Color(hex: "FF9500"))
+                    Spacer()
+                    // Show strength workout time if tracked on watch
+                    if data.strengthMinutes > 0 {
+                        StatItemWithIcon(icon: "clock.fill", value: "\(Int(data.strengthMinutes))", label: "Minutes", color: Color(hex: "FF9500"))
+                    } else {
+                        StatItemWithIcon(icon: "list.bullet", value: "\(data.exercisesLogged)", label: "Logged", color: Color(hex: "FF9500"))
+                    }
                 }
             }
             
-            // Stats rows - HealthKit (Cardio)
+            // Stats rows - Cardio (from HealthKit) - only show if there are cardio workouts
             if data.weeklyWorkouts > 0 {
                 HStack(spacing: 0) {
-                    StatItemWithIcon(icon: "figure.run", value: "\(data.weeklyWorkouts)", label: "Workouts", color: Color(hex: "34C759"))
+                    StatItemWithIcon(icon: "figure.run", value: "\(data.weeklyWorkouts)", label: "Cardio", color: Color(hex: "34C759"))
                     Spacer()
-                    StatItemWithIcon(icon: "clock.fill", value: "\(Int(data.weeklyMinutes))", label: "Minutes", color: Color(hex: "34C759"))
+                    StatItemWithIcon(icon: "clock.fill", value: "\(Int(data.weeklyMinutes - data.strengthMinutes))", label: "Minutes", color: Color(hex: "34C759"))
                     Spacer()
-                    StatItemWithIcon(icon: "flame.fill", value: "\(Int(data.weeklyCalories))", label: "Calories", color: Color(hex: "34C759"))
+                    StatItemWithIcon(icon: "flame.fill", value: "\(Int(data.weeklyCalories - data.strengthCalories))", label: "Burned", color: Color(hex: "34C759"))
                 }
             }
             
             // If no data at all, show empty state hint
-            if data.strengthSessions == 0 && data.weeklyWorkouts == 0 {
+            if data.strengthSessions == 0 && data.weeklyWorkouts == 0 && data.strengthMinutes == 0 {
                 HStack(spacing: 0) {
                     StatItem(value: "0", label: "Sessions")
                     Spacer()
@@ -695,14 +700,16 @@ struct HealthConnectPrompt: View {
             currentLoad: 62,
             trend: .increasing,
             weeklyWorkouts: 3,
-            weeklyMinutes: 145,
-            weeklyCalories: 840,
+            weeklyMinutes: 245,
+            weeklyCalories: 1840,
             sevenDayLoad: 310,
             twentyEightDayLoad: 280,
             strengthSessions: 4,
             totalVolume: 24500,
             exercisesLogged: 18,
             strengthLoadContribution: 65,
+            strengthMinutes: 145,
+            strengthCalories: 920,
             dailyLoadHistory: []
         ))
     }

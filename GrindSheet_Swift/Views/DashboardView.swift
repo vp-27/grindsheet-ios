@@ -919,19 +919,25 @@ struct TrainingLoadDetailSheet: View {
                             .font(.system(size: 14))
                             .foregroundColor(.secondary)
                         
-                        // Note about double-counting prevention
-                        HStack(spacing: 8) {
-                            Image(systemName: "info.circle.fill")
-                                .font(.system(size: 12))
-                                .foregroundColor(.blue)
-                            Text("Strength workouts from Apple Health are excluded to avoid double-counting with your logged exercises.")
-                                .font(.system(size: 12))
-                                .foregroundColor(.secondary)
+                        // Note about data sources
+                        VStack(alignment: .leading, spacing: 8) {
+                            dataSourceRow(
+                                icon: "dumbbell.fill",
+                                title: "GrindSheet",
+                                description: "Exercise details, weights, volume",
+                                color: "FF9500"
+                            )
+                            dataSourceRow(
+                                icon: "applewatch",
+                                title: "Apple Watch",
+                                description: "Duration, calories, heart rate",
+                                color: "34C759"
+                            )
                         }
-                        .padding(10)
+                        .padding(12)
                         .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(Color.blue.opacity(0.1))
+                            RoundedRectangle(cornerRadius: 10)
+                                .fill(Color(UIColor.tertiarySystemFill))
                         )
                         .padding(.top, 4)
                         
@@ -941,10 +947,10 @@ struct TrainingLoadDetailSheet: View {
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundColor(.primary)
                             
-                            factorRow(icon: "scalemass.fill", text: "Volume: Total weight lifted", color: "FF9500")
+                            factorRow(icon: "scalemass.fill", text: "Volume: Total weight lifted (GrindSheet)", color: "FF9500")
                             factorRow(icon: "calendar", text: "Frequency: Training days per week", color: "FF9500")
-                            factorRow(icon: "square.grid.2x2.fill", text: "Variety: Different exercises", color: "FF9500")
-                            factorRow(icon: "arrow.up.right", text: "Intensity: Average weight used", color: "FF9500")
+                            factorRow(icon: "square.grid.2x2.fill", text: "Variety: Different exercises logged", color: "FF9500")
+                            factorRow(icon: "flame.fill", text: "Effort: Duration & calories (Watch)", color: "FF9500")
                         }
                         .padding(.top, 4)
                         
@@ -994,6 +1000,26 @@ struct TrainingLoadDetailSheet: View {
             Text(text)
                 .font(.system(size: 13))
                 .foregroundColor(.secondary)
+        }
+    }
+    
+    private func dataSourceRow(icon: String, title: String, description: String, color: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(Color(hex: color))
+                .frame(width: 24)
+            
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.primary)
+                Text(description)
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+            }
+            
+            Spacer()
         }
     }
     

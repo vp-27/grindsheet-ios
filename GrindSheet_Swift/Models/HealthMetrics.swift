@@ -151,17 +151,21 @@ struct WorkoutSummary: Identifiable {
 struct TrainingLoadData {
     let currentLoad: Double       // 0-100+ scale (combined)
     let trend: LoadTrend
-    let weeklyWorkouts: Int       // HealthKit cardio workouts (excludes strength)
-    let weeklyMinutes: Double     // HealthKit cardio minutes
-    let weeklyCalories: Double    // HealthKit cardio calories
+    let weeklyWorkouts: Int       // HealthKit cardio workouts count
+    let weeklyMinutes: Double     // ALL HealthKit minutes (cardio + strength)
+    let weeklyCalories: Double    // ALL HealthKit calories (cardio + strength)
     let sevenDayLoad: Double
     let twentyEightDayLoad: Double
     
-    // Exercise log specific metrics
+    // Exercise log specific metrics (from GrindSheet)
     let strengthSessions: Int      // Unique days with logged exercises
     let totalVolume: Double        // Total weight lifted (weight × sets approximation)
     let exercisesLogged: Int       // Total exercise logs this week
     let strengthLoadContribution: Double  // Percentage of load from strength training
+    
+    // Watch-tracked strength workout metrics
+    let strengthMinutes: Double    // Minutes from watch-tracked strength workouts
+    let strengthCalories: Double   // Calories from watch-tracked strength workouts
     
     // Historical data for chart (last 14 days)
     let dailyLoadHistory: [DailyLoad]
@@ -229,10 +233,12 @@ struct TrainingLoadData {
         totalVolume: 0,
         exercisesLogged: 0,
         strengthLoadContribution: 0,
+        strengthMinutes: 0,
+        strengthCalories: 0,
         dailyLoadHistory: []
     )
     
-    // MARK: - Strength workout types to exclude from HealthKit cardio calculation
+    // MARK: - Strength workout types (watch-tracked)
     private static let strengthWorkoutTypes: Set<HKWorkoutActivityType> = [
         .traditionalStrengthTraining,
         .functionalStrengthTraining,
@@ -242,43 +248,60 @@ struct TrainingLoadData {
     ]
     
     // MARK: - Combined calculation from HealthKit + Exercise Logs
+    /// Training Load Calculation Strategy:
+    /// - GrindSheet logs → Exercise details (which exercises, weights, volume)
+    /// - Apple Watch → Duration & Calories (for ALL workouts, including strength)
+    /// 
+    /// This avoids double-counting while using the best data from each source:
+    /// - We DON'T count "number of strength workouts" from HealthKit (GrindSheet has this)
+    /// - We DO use duration/calories from strength workouts (watch tracks this, GrindSheet doesn't)
     static func calculate(from workouts: [HKWorkout], exerciseLogs: [ExerciseLog] = []) -> TrainingLoadData {
         let calendar = Calendar.current
         let now = Date()
         let sevenDaysAgo = calendar.date(byAdding: .day, value: -7, to: now)!
         let twentyEightDaysAgo = calendar.date(byAdding: .day, value: -28, to: now)!
-        let fourteenDaysAgo = calendar.date(byAdding: .day, value: -14, to: now)!
         
-        // ========== FILTER HEALTHKIT WORKOUTS ==========
-        // Exclude strength-based workouts to avoid double counting with exercise logs
-        let cardioWorkouts = workouts.filter { !strengthWorkoutTypes.contains($0.workoutActivityType) }
+        // ========== SEPARATE WORKOUTS BY TYPE ==========
+        let allRecentWorkouts = workouts.filter { $0.startDate >= sevenDaysAgo }
+        let allOlderWorkouts = workouts.filter { $0.startDate >= twentyEightDaysAgo && $0.startDate < sevenDaysAgo }
         
-        let recentCardioWorkouts = cardioWorkouts.filter { $0.startDate >= sevenDaysAgo }
-        let olderCardioWorkouts = cardioWorkouts.filter { $0.startDate >= twentyEightDaysAgo && $0.startDate < sevenDaysAgo }
+        // Cardio workouts (non-strength)
+        let recentCardioWorkouts = allRecentWorkouts.filter { !strengthWorkoutTypes.contains($0.workoutActivityType) }
+        let olderCardioWorkouts = allOlderWorkouts.filter { !strengthWorkoutTypes.contains($0.workoutActivityType) }
         
-        // HealthKit load score (duration × intensity) - CARDIO ONLY
+        // Strength workouts from watch (for duration/calories only)
+        let recentStrengthWorkouts = allRecentWorkouts.filter { strengthWorkoutTypes.contains($0.workoutActivityType) }
+        let olderStrengthWorkouts = allOlderWorkouts.filter { strengthWorkoutTypes.contains($0.workoutActivityType) }
+        
+        // ========== HEALTHKIT LOAD SCORES ==========
+        // Duration × intensity factor
         func healthKitLoadScore(for workouts: [HKWorkout]) -> Double {
             return workouts.reduce(0) { total, workout in
                 let minutes = workout.duration / 60
                 let calories = workout.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0
-                // Intensity factor: calories per minute, normalized
                 let intensity = calories > 0 ? min(calories / minutes / 10, 2.0) : 1.0
                 return total + (minutes * intensity)
             }
         }
         
-        let healthKitSevenDayLoad = healthKitLoadScore(for: recentCardioWorkouts)
-        let healthKitOlderLoad = healthKitLoadScore(for: olderCardioWorkouts) / 3.0
+        // Cardio load (full score - this is unique data)
+        let cardioSevenDayLoad = healthKitLoadScore(for: recentCardioWorkouts)
+        let cardioOlderLoad = healthKitLoadScore(for: olderCardioWorkouts) / 3.0
         
-        // ========== EXERCISE LOGS (Strength Training) ==========
+        // Strength workout duration/calorie bonus (supplements GrindSheet data)
+        // Use a smaller weight since GrindSheet volume is the primary strength metric
+        let watchStrengthBonus = healthKitLoadScore(for: recentStrengthWorkouts) * 0.3
+        let watchStrengthBonusOlder = healthKitLoadScore(for: olderStrengthWorkouts) * 0.3 / 3.0
+        
+        // ========== EXERCISE LOGS (Strength Training from GrindSheet) ==========
         let recentLogs = exerciseLogs.filter { $0.timestamp >= sevenDaysAgo }
         let olderLogs = exerciseLogs.filter { $0.timestamp >= twentyEightDaysAgo && $0.timestamp < sevenDaysAgo }
         
-        // Strength training load calculation
+        // Strength training load from logged exercises
         func strengthLoadScore(for logs: [ExerciseLog]) -> Double {
             guard !logs.isEmpty else { return 0 }
             
-            // 1. Volume component: total weight lifted (approximating 3 sets × 10 reps per log)
+            // 1. Volume component: total weight lifted
             let totalVolume = logs.reduce(0.0) { $0 + ($1.weight * 30) }
             let volumeScore = min(totalVolume / 50000, 50)
             
@@ -297,11 +320,35 @@ struct TrainingLoadData {
             return volumeScore + frequencyScore + varietyScore + intensityScore
         }
         
-        let strengthSevenDayLoad = strengthLoadScore(for: recentLogs)
-        let strengthOlderLoad = strengthLoadScore(for: olderLogs) / 3.0
+        let grindsheetStrengthLoad = strengthLoadScore(for: recentLogs)
+        let grindsheetStrengthOlderLoad = strengthLoadScore(for: olderLogs) / 3.0
+        
+        // Combined strength load = GrindSheet (primary) + Watch duration/calories (bonus)
+        let strengthSevenDayLoad = grindsheetStrengthLoad + watchStrengthBonus
+        let strengthOlderLoad = grindsheetStrengthOlderLoad + watchStrengthBonusOlder
         
         // ========== DAILY LOAD HISTORY (last 14 days) ==========
         var dailyHistory: [DailyLoad] = []
+        
+        // Helper for single-day strength load
+        func strengthLoadScoreForDay(logs: [ExerciseLog], strengthWorkouts: [HKWorkout]) -> Double {
+            var score: Double = 0
+            
+            // GrindSheet component
+            if !logs.isEmpty {
+                let volume = logs.reduce(0.0) { $0 + ($1.weight * 30) }
+                let volumeScore = min(volume / 10000, 15)
+                let exerciseCount = Double(logs.count)
+                score += volumeScore + (exerciseCount * 1.5)
+            }
+            
+            // Watch duration/calorie bonus
+            let watchBonus = healthKitLoadScore(for: strengthWorkouts) * 0.3 / 5.0
+            score += watchBonus
+            
+            return score
+        }
+        
         for dayOffset in (0..<14).reversed() {
             let targetDate = calendar.date(byAdding: .day, value: -dayOffset, to: now)!
             let dayStart = calendar.startOfDay(for: targetDate)
@@ -309,11 +356,18 @@ struct TrainingLoadData {
             
             // Strength load for this day
             let dayLogs = exerciseLogs.filter { $0.timestamp >= dayStart && $0.timestamp < dayEnd }
-            let dayStrengthLoad = strengthLoadScoreForDay(logs: dayLogs)
+            let dayStrengthWorkouts = workouts.filter { 
+                strengthWorkoutTypes.contains($0.workoutActivityType) && 
+                $0.startDate >= dayStart && $0.startDate < dayEnd 
+            }
+            let dayStrengthLoad = strengthLoadScoreForDay(logs: dayLogs, strengthWorkouts: dayStrengthWorkouts)
             
             // Cardio load for this day
-            let dayCardioWorkouts = cardioWorkouts.filter { $0.startDate >= dayStart && $0.startDate < dayEnd }
-            let dayCardioLoad = healthKitLoadScore(for: dayCardioWorkouts) / 5.0 // Normalize to similar scale
+            let dayCardioWorkouts = workouts.filter { 
+                !strengthWorkoutTypes.contains($0.workoutActivityType) && 
+                $0.startDate >= dayStart && $0.startDate < dayEnd 
+            }
+            let dayCardioLoad = healthKitLoadScore(for: dayCardioWorkouts) / 5.0
             
             dailyHistory.append(DailyLoad(
                 date: dayStart,
@@ -322,25 +376,14 @@ struct TrainingLoadData {
             ))
         }
         
-        // Helper for single-day strength load (simpler calculation)
-        func strengthLoadScoreForDay(logs: [ExerciseLog]) -> Double {
-            guard !logs.isEmpty else { return 0 }
-            let volume = logs.reduce(0.0) { $0 + ($1.weight * 30) }
-            let volumeScore = min(volume / 10000, 15) // Daily scale
-            let exerciseCount = Double(logs.count)
-            return volumeScore + (exerciseCount * 1.5)
-        }
-        
         // ========== COMBINED LOAD ==========
         // Weight strength training more heavily since this is a strength training app
-        // 60% strength, 40% cardio/HealthKit
-        let combinedSevenDayLoad = (strengthSevenDayLoad * 0.6) + (healthKitSevenDayLoad * 0.4)
-        let combinedOlderLoad = (strengthOlderLoad * 0.6) + (healthKitOlderLoad * 0.4)
+        let combinedSevenDayLoad = (strengthSevenDayLoad * 0.6) + (cardioSevenDayLoad * 0.4)
+        let combinedOlderLoad = (strengthOlderLoad * 0.6) + (cardioOlderLoad * 0.4)
         
-        // Current load normalized to 0-100 scale
         let currentLoad = min(combinedSevenDayLoad, 100)
         
-        // Trend based on combined data
+        // Trend
         let trend: LoadTrend
         if combinedSevenDayLoad > combinedOlderLoad * 1.2 {
             trend = .increasing
@@ -351,18 +394,24 @@ struct TrainingLoadData {
         }
         
         // ========== STATS ==========
-        // HealthKit stats (cardio only - no double counting)
+        // Cardio workout count (strength sessions come from GrindSheet)
         let weeklyWorkouts = recentCardioWorkouts.count
-        let weeklyMinutes = recentCardioWorkouts.reduce(0) { $0 + $1.duration } / 60
-        let weeklyCalories = recentCardioWorkouts.reduce(0) { $0 + ($1.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0) }
         
-        // Exercise log stats
+        // Minutes and calories from ALL workouts (both are watch-tracked, no double counting)
+        let weeklyMinutes = allRecentWorkouts.reduce(0) { $0 + $1.duration } / 60
+        let weeklyCalories = allRecentWorkouts.reduce(0) { $0 + ($1.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0) }
+        
+        // Strength-specific watch data
+        let strengthMinutes = recentStrengthWorkouts.reduce(0) { $0 + $1.duration } / 60
+        let strengthCalories = recentStrengthWorkouts.reduce(0) { $0 + ($1.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0) }
+        
+        // GrindSheet stats
         let strengthSessions = Set(recentLogs.map { calendar.startOfDay(for: $0.timestamp) }).count
         let totalVolume = recentLogs.reduce(0.0) { $0 + ($1.weight * 30) }
         let exercisesLogged = recentLogs.count
         
-        // Contribution percentage
-        let totalRawLoad = strengthSevenDayLoad + healthKitSevenDayLoad
+        // Contribution percentage (based on load contribution)
+        let totalRawLoad = strengthSevenDayLoad + cardioSevenDayLoad
         let strengthContribution = totalRawLoad > 0 ? (strengthSevenDayLoad / totalRawLoad) * 100 : (exercisesLogged > 0 ? 100 : 0)
         
         return TrainingLoadData(
@@ -377,6 +426,8 @@ struct TrainingLoadData {
             totalVolume: totalVolume,
             exercisesLogged: exercisesLogged,
             strengthLoadContribution: strengthContribution,
+            strengthMinutes: strengthMinutes,
+            strengthCalories: strengthCalories,
             dailyLoadHistory: dailyHistory
         )
     }
