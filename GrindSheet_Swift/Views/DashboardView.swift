@@ -16,6 +16,7 @@ struct DashboardView: View {
     @State private var showTrainingLoadPopup: Bool = false
     @State private var showStreakCalendar: Bool = false
     @FocusState private var isSearchFocused: Bool
+    @Namespace private var searchTransition
     
     // Streak calculation
     var streakInfo: (streak: Int, hasLoggedToday: Bool) {
@@ -590,7 +591,7 @@ struct DashboardView: View {
     // MARK: - Category Filter Section
     private var categoryFilterSection: some View {
         VStack(spacing: 12) {
-            // Unified scrollable segment picker (iOS native style with colors)
+            // Unified scrollable segment picker (iOS 26 style with enhanced materials)
             let categoryItems: [ScrollableSegmentPicker<UUID>.SegmentItem] = appViewModel.categories.enumerated().map { index, category in
                 ScrollableSegmentPicker<UUID>.SegmentItem(
                     id: category.id,
@@ -601,81 +602,122 @@ struct DashboardView: View {
             
             ZStack {
                 // Category selector (hidden when search is expanded)
-                HStack(spacing: 12) {
-                    ScrollableSegmentPicker<UUID>(
-                        items: categoryItems,
-                        selection: $selectedCategoryId,
-                        showAllOption: true,
-                        allOptionTitle: "All"
-                    )
-                    
-                    // Search button
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            isSearchExpanded = true
+                if !isSearchExpanded {
+                    HStack(spacing: 12) {
+                        ScrollableSegmentPicker<UUID>(
+                            items: categoryItems,
+                            selection: $selectedCategoryId,
+                            showAllOption: true,
+                            allOptionTitle: "All"
+                        )
+                        .accessibilityLabel("Category filter")
+                        .accessibilityHint("Select a category to filter exercises")
+                        
+                        // Search button with enhanced haptics
+                        Button {
+                            let haptic = UIImpactFeedbackGenerator(style: .medium)
+                            haptic.impactOccurred()
+                            
+                            withAnimation(.smooth(duration: 0.35, extraBounce: 0.05)) {
+                                isSearchExpanded = true
+                            }
+                            
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                                isSearchFocused = true
+                            }
+                        } label: {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.secondary)
+                                .frame(width: 36, height: 36)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(.ultraThinMaterial)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .strokeBorder(Color(UIColor.separator).opacity(0.2), lineWidth: 0.5)
+                                )
                         }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                            isSearchFocused = true
-                        }
-                    } label: {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(.secondary)
-                            .frame(width: 36, height: 36)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(Color(UIColor.secondarySystemBackground))
-                            )
+                        .buttonStyle(ScaleButtonStyle())
+                        .matchedGeometryEffect(id: "searchContainer", in: searchTransition)
+                        .accessibilityLabel("Search exercises")
                     }
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 0.95).combined(with: .opacity),
+                        removal: .scale(scale: 0.95).combined(with: .opacity)
+                    ))
                 }
-                .opacity(isSearchExpanded ? 0 : 1)
                 
-                // Expanded search bar overlay
+                // Expanded search bar overlay with matched geometry
                 if isSearchExpanded {
-                    HStack(spacing: 8) {
-                        HStack(spacing: 8) {
+                    HStack(spacing: 10) {
+                        HStack(spacing: 10) {
                             Image(systemName: "magnifyingglass")
                                 .foregroundColor(.secondary)
-                                .font(.system(size: 16))
+                                .font(.system(size: 16, weight: .medium))
+                                .symbolEffect(.pulse.byLayer, options: .speed(2))
                             
                             TextField("Search exercises...", text: $searchQuery)
                                 .focused($isSearchFocused)
                                 .submitLabel(.search)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
                             
                             if !searchQuery.isEmpty {
                                 Button {
+                                    let haptic = UIImpactFeedbackGenerator(style: .light)
+                                    haptic.impactOccurred()
                                     searchQuery = ""
                                 } label: {
                                     Image(systemName: "xmark.circle.fill")
                                         .foregroundColor(.secondary)
                                         .font(.system(size: 16))
+                                        .symbolRenderingMode(.hierarchical)
                                 }
+                                .transition(.scale.combined(with: .opacity))
                             }
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
                         .background(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color(UIColor.secondarySystemBackground))
+                                .fill(.ultraThinMaterial)
                         )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(Color.accentColor.opacity(0.3), lineWidth: 1)
+                        )
+                        .matchedGeometryEffect(id: "searchContainer", in: searchTransition)
                         
                         Button("Cancel") {
-                            withAnimation(.easeInOut(duration: 0.25)) {
+                            let haptic = UIImpactFeedbackGenerator(style: .light)
+                            haptic.impactOccurred()
+                            
+                            withAnimation(.smooth(duration: 0.35, extraBounce: 0.05)) {
                                 isSearchExpanded = false
-                                isSearchFocused = false
                                 searchQuery = ""
                             }
+                            isSearchFocused = false
                         }
-                        .foregroundColor(.accentColor)
-                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [.accentColor, .accentColor.opacity(0.8)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .font(.system(size: 16, weight: .semibold))
+                        .buttonStyle(ScaleButtonStyle())
                     }
                     .transition(.asymmetric(
-                        insertion: .opacity.combined(with: .move(edge: .trailing)),
-                        removal: .opacity.combined(with: .move(edge: .trailing))
+                        insertion: .scale(scale: 0.95, anchor: .trailing).combined(with: .opacity),
+                        removal: .scale(scale: 0.95, anchor: .trailing).combined(with: .opacity)
                     ))
                 }
             }
             .padding(.horizontal, 20)
+            .animation(.smooth(duration: 0.35, extraBounce: 0.05), value: searchQuery.isEmpty)
         }
     }
 }

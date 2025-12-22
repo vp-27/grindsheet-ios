@@ -450,10 +450,10 @@ struct ScrollableSegmentPicker<T: Hashable>: View {
                     .transition(.opacity)
                 }
             }
-            .animation(.easeInOut(duration: 0.2), value: showRightFade)
-            .animation(.easeInOut(duration: 0.2), value: showLeftFade)
+            .animation(.smooth(duration: 0.3), value: showRightFade)
+            .animation(.smooth(duration: 0.3), value: showLeftFade)
             .onChange(of: selection) { _, newValue in
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                withAnimation(.smooth(duration: 0.4, extraBounce: 0.08)) {
                     if let newValue = newValue {
                         proxy.scrollTo(newValue, anchor: .center)
                     } else if showAllOption {
@@ -466,30 +466,51 @@ struct ScrollableSegmentPicker<T: Hashable>: View {
     
     private func segmentButton(id: T?, title: String, color: Color, isSelected: Bool) -> some View {
         Button {
-            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-            impactFeedback.impactOccurred()
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+            // Enhanced haptic feedback based on selection state
+            let haptic = UIImpactFeedbackGenerator(style: isSelected ? .light : .medium)
+            haptic.impactOccurred()
+            
+            // Subtle selection confirmation haptic
+            if !isSelected {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    let selectionHaptic = UISelectionFeedbackGenerator()
+                    selectionHaptic.selectionChanged()
+                }
+            }
+            
+            withAnimation(.smooth(duration: 0.4, extraBounce: 0.08)) {
                 selection = id
             }
         } label: {
             Text(title)
-                .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
-                .foregroundColor(isSelected ? selectedTextColor(for: color) : color)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
+                .font(.system(size: 13, weight: isSelected ? .semibold : .medium, design: .rounded))
+                .foregroundColor(isSelected ? selectedTextColor(for: color) : color.opacity(0.9))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 9)
+                .contentShape(Capsule())
                 .background {
                     if isSelected {
                         Capsule()
-                            .fill(color)
+                            .fill(color.gradient)
                             .matchedGeometryEffect(id: "selectedSegment", in: animation)
-                            .shadow(color: color.opacity(0.3), radius: 4, y: 2)
+                            .shadow(color: color.opacity(0.35), radius: 6, x: 0, y: 3)
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(color.opacity(0.2), lineWidth: 0.5)
+                                    .blendMode(.plusLighter)
+                            )
                     } else {
                         Capsule()
-                            .fill(color.opacity(0.12))
+                            .fill(.ultraThinMaterial)
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(color.opacity(0.15), lineWidth: 0.5)
+                            )
                     }
                 }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ScaleButtonStyle(scale: 0.96))
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
     
     private func selectedTextColor(for color: Color) -> Color {
@@ -811,5 +832,17 @@ struct SearchBar: View {
         .padding(12)
         .background(Color(UIColor.secondarySystemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+// MARK: - Scale Button Style (iOS 26)
+struct ScaleButtonStyle: ButtonStyle {
+    var scale: CGFloat = 0.95
+    
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1.0)
+            .opacity(configuration.isPressed ? 0.9 : 1.0)
+            .animation(.smooth(duration: 0.2), value: configuration.isPressed)
     }
 }
