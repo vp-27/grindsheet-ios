@@ -600,63 +600,70 @@ struct DashboardView: View {
                 )
             }
             
+            // Integrated island container that morphs between category and search
             ZStack {
-                // Category selector (hidden when search is expanded)
                 if !isSearchExpanded {
-                    HStack(spacing: 12) {
+                    // Category mode: picker + search button integrated in one island
+                    HStack(spacing: 0) {
+                        // Category picker (without its own background)
                         ScrollableSegmentPicker<UUID>(
                             items: categoryItems,
                             selection: $selectedCategoryId,
                             showAllOption: true,
-                            allOptionTitle: "All"
+                            allOptionTitle: "All",
+                            showBackground: false
                         )
                         .accessibilityLabel("Category filter")
                         .accessibilityHint("Select a category to filter exercises")
+                        .padding(.leading, 5)
                         
-                        // Search button with enhanced haptics
+                        // Vertical divider
+                        Rectangle()
+                            .fill(Color(UIColor.separator).opacity(0.2))
+                            .frame(width: 0.5)
+                            .padding(.vertical, 8)
+                        
+                        // Search button (integrated into island)
                         Button {
                             let haptic = UIImpactFeedbackGenerator(style: .medium)
                             haptic.impactOccurred()
                             
-                            withAnimation(.smooth(duration: 0.35, extraBounce: 0.05)) {
+                            withAnimation(.smooth(duration: 0.45, extraBounce: 0.06)) {
                                 isSearchExpanded = true
                             }
                             
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                                 isSearchFocused = true
                             }
                         } label: {
                             Image(systemName: "magnifyingglass")
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundColor(.secondary)
-                                .frame(width: 36, height: 36)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(.ultraThinMaterial)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .strokeBorder(Color(UIColor.separator).opacity(0.2), lineWidth: 0.5)
-                                )
+                                .frame(width: 44, height: 36)
+                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(ScaleButtonStyle())
-                        .matchedGeometryEffect(id: "searchContainer", in: searchTransition)
+                        .buttonStyle(ScaleButtonStyle(scale: 0.92))
                         .accessibilityLabel("Search exercises")
                     }
-                    .transition(.asymmetric(
-                        insertion: .scale(scale: 0.95).combined(with: .opacity),
-                        removal: .scale(scale: 0.95).combined(with: .opacity)
-                    ))
-                }
-                
-                // Expanded search bar overlay with matched geometry
-                if isSearchExpanded {
-                    HStack(spacing: 10) {
+                    .padding(.vertical, 5)
+                    .background(
+                        Capsule()
+                            .fill(.ultraThinMaterial)
+                            .matchedGeometryEffect(id: "islandBackground", in: searchTransition)
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(Color(UIColor.separator).opacity(0.2), lineWidth: 0.5)
+                            .matchedGeometryEffect(id: "islandBorder", in: searchTransition)
+                    )
+                    .transition(.scale(scale: 0.96).combined(with: .opacity))
+                } else {
+                    // Search mode: island transforms into search bar
+                    HStack(spacing: 12) {
                         HStack(spacing: 10) {
                             Image(systemName: "magnifyingglass")
                                 .foregroundColor(.secondary)
                                 .font(.system(size: 16, weight: .medium))
-                                .symbolEffect(.pulse.byLayer, options: .speed(2))
                             
                             TextField("Search exercises...", text: $searchQuery)
                                 .focused($isSearchFocused)
@@ -678,23 +685,24 @@ struct DashboardView: View {
                                 .transition(.scale.combined(with: .opacity))
                             }
                         }
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 16)
                         .padding(.vertical, 11)
                         .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            Capsule()
                                 .fill(.ultraThinMaterial)
+                                .matchedGeometryEffect(id: "islandBackground", in: searchTransition)
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .strokeBorder(Color.accentColor.opacity(0.3), lineWidth: 1)
+                            Capsule()
+                                .strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 1)
+                                .matchedGeometryEffect(id: "islandBorder", in: searchTransition)
                         )
-                        .matchedGeometryEffect(id: "searchContainer", in: searchTransition)
                         
                         Button("Cancel") {
                             let haptic = UIImpactFeedbackGenerator(style: .light)
                             haptic.impactOccurred()
                             
-                            withAnimation(.smooth(duration: 0.35, extraBounce: 0.05)) {
+                            withAnimation(.smooth(duration: 0.45, extraBounce: 0.06)) {
                                 isSearchExpanded = false
                                 searchQuery = ""
                             }
@@ -709,11 +717,9 @@ struct DashboardView: View {
                         )
                         .font(.system(size: 16, weight: .semibold))
                         .buttonStyle(ScaleButtonStyle())
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
-                    .transition(.asymmetric(
-                        insertion: .scale(scale: 0.95, anchor: .trailing).combined(with: .opacity),
-                        removal: .scale(scale: 0.95, anchor: .trailing).combined(with: .opacity)
-                    ))
+                    .transition(.scale(scale: 0.96).combined(with: .opacity))
                 }
             }
             .padding(.horizontal, 20)
