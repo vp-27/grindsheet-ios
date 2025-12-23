@@ -459,7 +459,6 @@ struct ScrollableSegmentPicker<T: Hashable>: View {
                         Capsule()
                             .fill(color.gradient)
                             .matchedGeometryEffect(id: "selectedSegment", in: animation)
-                            .shadow(color: color.opacity(0.35), radius: 6, x: 0, y: 3)
                             .overlay(
                                 Capsule()
                                     .strokeBorder(color.opacity(0.2), lineWidth: 0.5)
