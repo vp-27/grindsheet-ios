@@ -132,6 +132,7 @@ struct MainTabView: View {
         }
         .buttonStyle(AddButtonPressStyle())
         .offset(y: 5) // Align with tab bar items
+        .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 }
 

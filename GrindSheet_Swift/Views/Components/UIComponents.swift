@@ -418,40 +418,6 @@ struct ScrollableSegmentPicker<T: Hashable>: View {
                     }
                 }
             )
-            .overlay(alignment: .trailing) {
-                // Right fade indicator
-                if showRightFade {
-                    LinearGradient(
-                        colors: [
-                            Color(UIColor.systemBackground).opacity(0),
-                            Color(UIColor.systemBackground)
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                    .frame(width: 24)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-                }
-            }
-            .overlay(alignment: .leading) {
-                // Left fade indicator
-                if showLeftFade {
-                    LinearGradient(
-                        colors: [
-                            Color(UIColor.systemBackground),
-                            Color(UIColor.systemBackground).opacity(0)
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                    .frame(width: 24)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-                }
-            }
-            .animation(.smooth(duration: 0.3), value: showRightFade)
-            .animation(.smooth(duration: 0.3), value: showLeftFade)
             .onChange(of: selection) { _, newValue in
                 withAnimation(.smooth(duration: 0.4, extraBounce: 0.08)) {
                     if let newValue = newValue {
