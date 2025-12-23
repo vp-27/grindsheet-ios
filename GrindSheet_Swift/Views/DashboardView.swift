@@ -149,11 +149,8 @@ struct DashboardView: View {
                     }
                     .animation(.easeInOut(duration: 0.2), value: chartScrubData != nil)
                     
-                    // Category Filter
-                    categoryFilterSection
-                    
-                    // MARK: - Integrated Feed (Health + Exercises)
-                    integratedFeedSection
+                    // MARK: - Mega Island (Category Filter + Feed)
+                    megaIslandSection
                 }
                 .padding(.bottom, 100)
             }
@@ -292,9 +289,148 @@ struct DashboardView: View {
         .padding(.top, 16)
     }
     
-    // MARK: - Integrated Feed Section
-    private var integratedFeedSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+    // MARK: - Mega Island Section (Category Filter + Feed unified)
+    private var megaIslandSection: some View {
+        VStack(spacing: 0) {
+            // Category filter bar at the top of island
+            categoryFilterBar
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .padding(.bottom, 12)
+            
+            // Content feed below (seamlessly connected)
+            integratedFeedContent
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(.ultraThinMaterial)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(Color(UIColor.separator).opacity(0.15), lineWidth: 0.5)
+        )
+        .padding(.horizontal, 16)
+    }
+    
+    // MARK: - Category Filter Bar (for mega island)
+    private var categoryFilterBar: some View {
+        let categoryItems: [ScrollableSegmentPicker<UUID>.SegmentItem] = appViewModel.categories.enumerated().map { index, category in
+            ScrollableSegmentPicker<UUID>.SegmentItem(
+                id: category.id,
+                title: category.name,
+                color: Color.categoryColor(for: index)
+            )
+        }
+        
+        return ZStack {
+            if !isSearchExpanded {
+                // Category mode: picker + search button
+                HStack(spacing: 0) {
+                    ScrollableSegmentPicker<UUID>(
+                        items: categoryItems,
+                        selection: $selectedCategoryId,
+                        showAllOption: true,
+                        allOptionTitle: "All",
+                        showBackground: false
+                    )
+                    .accessibilityLabel("Category filter")
+                    .accessibilityHint("Select a category to filter exercises")
+                    
+                    Spacer(minLength: 8)
+                    
+                    // Search button
+                    Button {
+                        let haptic = UIImpactFeedbackGenerator(style: .medium)
+                        haptic.impactOccurred()
+                        
+                        withAnimation(.smooth(duration: 0.45, extraBounce: 0.06)) {
+                            isSearchExpanded = true
+                        }
+                        
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                            isSearchFocused = true
+                        }
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.secondary)
+                            .frame(width: 36, height: 36)
+                            .background(
+                                Circle()
+                                    .fill(Color(UIColor.tertiarySystemFill))
+                            )
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(ScaleButtonStyle(scale: 0.92))
+                    .accessibilityLabel("Search exercises")
+                }
+                .transition(.scale(scale: 0.96).combined(with: .opacity))
+            } else {
+                // Search mode
+                HStack(spacing: 12) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundColor(.secondary)
+                            .font(.system(size: 16, weight: .medium))
+                        
+                        TextField("Search exercises...", text: $searchQuery)
+                            .focused($isSearchFocused)
+                            .submitLabel(.search)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                        
+                        if !searchQuery.isEmpty {
+                            Button {
+                                let haptic = UIImpactFeedbackGenerator(style: .light)
+                                haptic.impactOccurred()
+                                searchQuery = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundColor(.secondary)
+                                    .font(.system(size: 16))
+                                    .symbolRenderingMode(.hierarchical)
+                            }
+                            .transition(.scale.combined(with: .opacity))
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(
+                        Capsule()
+                            .fill(Color(UIColor.tertiarySystemFill))
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 1)
+                    )
+                    
+                    Button("Cancel") {
+                        let haptic = UIImpactFeedbackGenerator(style: .light)
+                        haptic.impactOccurred()
+                        
+                        withAnimation(.smooth(duration: 0.45, extraBounce: 0.06)) {
+                            isSearchExpanded = false
+                            searchQuery = ""
+                        }
+                        isSearchFocused = false
+                    }
+                    .foregroundStyle(Color.accentColor)
+                    .font(.system(size: 16, weight: .semibold))
+                    .buttonStyle(ScaleButtonStyle())
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+                .transition(.scale(scale: 0.96).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth(duration: 0.35, extraBounce: 0.05), value: isSearchExpanded)
+        .animation(.smooth(duration: 0.25), value: searchQuery.isEmpty)
+    }
+    
+    // MARK: - Integrated Feed Content (for mega island)
+    private var integratedFeedContent: some View {
+        VStack(spacing: 10) {
             if exerciseProgressItems.isEmpty && !hasHealthData {
                 EmptyStateView(
                     icon: searchQuery.isEmpty ? "dumbbell.fill" : "magnifyingglass",
@@ -303,43 +439,39 @@ struct DashboardView: View {
                         "Start logging your workouts to see progress!" :
                         "No exercises match \"\(searchQuery)\""
                 )
-                .padding(.horizontal, 20)
+                .padding(.vertical, 40)
             } else {
-                VStack(spacing: 10) {
-                    // Interleave health cards with exercise cards
-                    let feedItems = buildIntegratedFeed()
-                    
-                    ForEach(feedItems) { item in
-                        switch item {
-                        case .exercise(let exerciseItem):
-                            let categoryIndex = appViewModel.categories.firstIndex { $0.id == exerciseItem.exercise.categoryId } ?? 0
-                            let color = Color.categoryColor(for: categoryIndex)
-                            
-                            NavigationLink(destination: ExerciseSpecificView(exercise: exerciseItem.exercise)) {
-                                ExerciseCard(
-                                    exerciseName: exerciseItem.exercise.name,
-                                    weight: exerciseItem.currentWeight,
-                                    categoryColor: color,
-                                    percentGain: exerciseItem.percentGain,
-                                    isPR: exerciseItem.isPR,
-                                    timestamp: exerciseItem.lastLogTimestamp,
-                                    miniChartData: exerciseItem.miniChartData.isEmpty ? nil : exerciseItem.miniChartData
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            
-                        case .healthMetric(let type, let value, let subtitle):
-                            HealthMetricCard(type: type, value: value, subtitle: subtitle)
-                            
-                        case .workout(let workout):
-                            WorkoutRow(workout: workout)
-                            
-                        case .trainingLoad(let data):
-                            TrainingLoadCard(data: data)
+                let feedItems = buildIntegratedFeed()
+                
+                ForEach(feedItems) { item in
+                    switch item {
+                    case .exercise(let exerciseItem):
+                        let categoryIndex = appViewModel.categories.firstIndex { $0.id == exerciseItem.exercise.categoryId } ?? 0
+                        let color = Color.categoryColor(for: categoryIndex)
+                        
+                        NavigationLink(destination: ExerciseSpecificView(exercise: exerciseItem.exercise)) {
+                            ExerciseCardIsland(
+                                exerciseName: exerciseItem.exercise.name,
+                                weight: exerciseItem.currentWeight,
+                                categoryColor: color,
+                                percentGain: exerciseItem.percentGain,
+                                isPR: exerciseItem.isPR,
+                                timestamp: exerciseItem.lastLogTimestamp,
+                                miniChartData: exerciseItem.miniChartData.isEmpty ? nil : exerciseItem.miniChartData
+                            )
                         }
+                        .buttonStyle(.plain)
+                        
+                    case .healthMetric(let type, let value, let subtitle):
+                        HealthMetricCardIsland(type: type, value: value, subtitle: subtitle)
+                        
+                    case .workout(let workout):
+                        WorkoutRowIsland(workout: workout)
+                        
+                    case .trainingLoad(let data):
+                        TrainingLoadCard(data: data)
                     }
                 }
-                .padding(.horizontal, 20)
             }
         }
     }
@@ -585,145 +717,6 @@ struct DashboardView: View {
                 .frame(height: 240)
                 .padding(.vertical, 16)
             }
-        }
-    }
-    
-    // MARK: - Category Filter Section
-    private var categoryFilterSection: some View {
-        VStack(spacing: 12) {
-            // Unified scrollable segment picker (iOS 26 style with enhanced materials)
-            let categoryItems: [ScrollableSegmentPicker<UUID>.SegmentItem] = appViewModel.categories.enumerated().map { index, category in
-                ScrollableSegmentPicker<UUID>.SegmentItem(
-                    id: category.id,
-                    title: category.name,
-                    color: Color.categoryColor(for: index)
-                )
-            }
-            
-            // Integrated island container that morphs between category and search
-            ZStack {
-                if !isSearchExpanded {
-                    // Category mode: picker + search button integrated in one island
-                    HStack(spacing: 0) {
-                        // Category picker (without its own background)
-                        ScrollableSegmentPicker<UUID>(
-                            items: categoryItems,
-                            selection: $selectedCategoryId,
-                            showAllOption: true,
-                            allOptionTitle: "All",
-                            showBackground: false
-                        )
-                        .accessibilityLabel("Category filter")
-                        .accessibilityHint("Select a category to filter exercises")
-                        .padding(.leading, 5)
-                        
-                        // Vertical divider
-                        Rectangle()
-                            .fill(Color(UIColor.separator).opacity(0.2))
-                            .frame(width: 0.5)
-                            .padding(.vertical, 8)
-                        
-                        // Search button (integrated into island)
-                        Button {
-                            let haptic = UIImpactFeedbackGenerator(style: .medium)
-                            haptic.impactOccurred()
-                            
-                            withAnimation(.smooth(duration: 0.45, extraBounce: 0.06)) {
-                                isSearchExpanded = true
-                            }
-                            
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                                isSearchFocused = true
-                            }
-                        } label: {
-                            Image(systemName: "magnifyingglass")
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundColor(.secondary)
-                                .frame(width: 44, height: 36)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(ScaleButtonStyle(scale: 0.92))
-                        .accessibilityLabel("Search exercises")
-                    }
-                    .padding(.vertical, 5)
-                    .background(
-                        Capsule()
-                            .fill(.ultraThinMaterial)
-                            .matchedGeometryEffect(id: "islandBackground", in: searchTransition)
-                    )
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(Color(UIColor.separator).opacity(0.2), lineWidth: 0.5)
-                            .matchedGeometryEffect(id: "islandBorder", in: searchTransition)
-                    )
-                    .transition(.scale(scale: 0.96).combined(with: .opacity))
-                } else {
-                    // Search mode: island transforms into search bar
-                    HStack(spacing: 12) {
-                        HStack(spacing: 10) {
-                            Image(systemName: "magnifyingglass")
-                                .foregroundColor(.secondary)
-                                .font(.system(size: 16, weight: .medium))
-                            
-                            TextField("Search exercises...", text: $searchQuery)
-                                .focused($isSearchFocused)
-                                .submitLabel(.search)
-                                .autocorrectionDisabled()
-                                .textInputAutocapitalization(.never)
-                            
-                            if !searchQuery.isEmpty {
-                                Button {
-                                    let haptic = UIImpactFeedbackGenerator(style: .light)
-                                    haptic.impactOccurred()
-                                    searchQuery = ""
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundColor(.secondary)
-                                        .font(.system(size: 16))
-                                        .symbolRenderingMode(.hierarchical)
-                                }
-                                .transition(.scale.combined(with: .opacity))
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 11)
-                        .background(
-                            Capsule()
-                                .fill(.ultraThinMaterial)
-                                .matchedGeometryEffect(id: "islandBackground", in: searchTransition)
-                        )
-                        .overlay(
-                            Capsule()
-                                .strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 1)
-                                .matchedGeometryEffect(id: "islandBorder", in: searchTransition)
-                        )
-                        
-                        Button("Cancel") {
-                            let haptic = UIImpactFeedbackGenerator(style: .light)
-                            haptic.impactOccurred()
-                            
-                            withAnimation(.smooth(duration: 0.45, extraBounce: 0.06)) {
-                                isSearchExpanded = false
-                                searchQuery = ""
-                            }
-                            isSearchFocused = false
-                        }
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [.accentColor, .accentColor.opacity(0.8)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .font(.system(size: 16, weight: .semibold))
-                        .buttonStyle(ScaleButtonStyle())
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                    }
-                    .transition(.scale(scale: 0.96).combined(with: .opacity))
-                }
-            }
-            .padding(.horizontal, 20)
-            .animation(.smooth(duration: 0.35, extraBounce: 0.05), value: searchQuery.isEmpty)
         }
     }
 }

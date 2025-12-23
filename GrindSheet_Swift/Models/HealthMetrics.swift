@@ -135,6 +135,20 @@ struct WorkoutSummary: Identifiable {
         }
     }
     
+    var activityColor: String {
+        switch activityType {
+        case .running: return "007AFF"
+        case .walking: return "34C759"
+        case .cycling: return "FF9500"
+        case .swimming: return "00C7BE"
+        case .traditionalStrengthTraining: return "FF9500"
+        case .functionalStrengthTraining: return "FF9500"
+        case .highIntensityIntervalTraining: return "FF2D55"
+        case .yoga: return "5856D6"
+        default: return "34C759"
+        }
+    }
+    
     init(from workout: HKWorkout) {
         self.id = workout.uuid
         self.activityType = workout.workoutActivityType
@@ -442,6 +456,8 @@ enum HealthMetricType: String, CaseIterable {
     case sleep = "Sleep"
     case distance = "Distance"
     
+    var label: String { rawValue }
+    
     var icon: String {
         switch self {
         case .activeCalories: return "flame.fill"
@@ -472,6 +488,19 @@ enum HealthMetricType: String, CaseIterable {
         case .heartRate: return "bpm"
         case .sleep: return "hrs"
         case .distance: return "mi"
+        }
+    }
+    
+    func format(value: Double) -> String {
+        switch self {
+        case .steps:
+            return Int(value).formatted()
+        case .sleep:
+            return String(format: "%.1f", value)
+        case .distance:
+            return String(format: "%.2f", value)
+        default:
+            return Int(value).formatted()
         }
     }
 }
