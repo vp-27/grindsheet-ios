@@ -304,6 +304,33 @@ class HealthKitService: ObservableObject {
         }
     }
     
+    // Fetch workouts for the last N days for streak calculation
+    // This is separate from training load to allow different time ranges
+    func fetchWorkoutsForStreak(days: Int = 365) async throws -> [HKWorkout] {
+        let calendar = Calendar.current
+        let endDate = Date()
+        let startDate = calendar.date(byAdding: .day, value: -days, to: endDate)!
+        
+        let predicate = HKQuery.predicateForSamples(withStart: startDate, end: endDate, options: .strictStartDate)
+        let sortDescriptor = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
+        
+        return try await withCheckedThrowingContinuation { continuation in
+            let query = HKSampleQuery(
+                sampleType: HKObjectType.workoutType(),
+                predicate: predicate,
+                limit: HKObjectQueryNoLimit,
+                sortDescriptors: [sortDescriptor]
+            ) { _, samples, error in
+                if let error = error {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                continuation.resume(returning: (samples as? [HKWorkout]) ?? [])
+            }
+            healthStore.execute(query)
+        }
+    }
+    
     // MARK: - VO2 Max (Cardio Fitness)
     
     func fetchVO2Max() async throws -> Double {

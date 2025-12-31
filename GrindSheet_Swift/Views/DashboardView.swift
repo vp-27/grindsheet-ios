@@ -18,27 +18,35 @@ struct DashboardView: View {
     @FocusState private var isSearchFocused: Bool
     @Namespace private var searchTransition
     
-    // Streak calculation
+    // Streak calculation - combines GrindSheet logs AND HealthKit workouts (Apple Watch, etc.)
     var streakInfo: (streak: Int, hasLoggedToday: Bool) {
-        let logs = appViewModel.exerciseLogs
-        let dates = Set(logs.map { Calendar.current.startOfDay(for: $0.timestamp) }).sorted(by: >)
+        let calendar = Calendar.current
         
-        guard !dates.isEmpty else { return (0, false) }
+        // Get dates from GrindSheet exercise logs
+        let grindSheetDates = Set(appViewModel.exerciseLogs.map { calendar.startOfDay(for: $0.timestamp) })
         
-        let today = Calendar.current.startOfDay(for: Date())
-        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: today)!
+        // Get dates from HealthKit workouts (Apple Watch, third-party apps, etc.)
+        let healthKitDates = healthViewModel.workoutDatesForStreak
         
-        let hasLoggedToday = dates.contains(today)
+        // Combine all workout dates
+        let allDates = grindSheetDates.union(healthKitDates).sorted(by: >)
+        
+        guard !allDates.isEmpty else { return (0, false) }
+        
+        let today = calendar.startOfDay(for: Date())
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
+        
+        let hasLoggedToday = allDates.contains(today)
         
         // If no log today or yesterday, streak is 0
-        guard dates.contains(today) || dates.contains(yesterday) else { return (0, false) }
+        guard allDates.contains(today) || allDates.contains(yesterday) else { return (0, false) }
         
         var streak = 0
         var checkDate = hasLoggedToday ? today : yesterday
         
-        while dates.contains(checkDate) {
+        while allDates.contains(checkDate) {
             streak += 1
-            checkDate = Calendar.current.date(byAdding: .day, value: -1, to: checkDate)!
+            checkDate = calendar.date(byAdding: .day, value: -1, to: checkDate)!
         }
         
         return (streak, hasLoggedToday)
@@ -191,6 +199,7 @@ struct DashboardView: View {
                     streak: streakInfo.streak,
                     hasLoggedToday: streakInfo.hasLoggedToday,
                     workoutDates: Set(appViewModel.exerciseLogs.map { Calendar.current.startOfDay(for: $0.timestamp) })
+                        .union(healthViewModel.workoutDatesForStreak)
                 )
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)

@@ -17,6 +17,7 @@ class HealthViewModel: ObservableObject {
     @Published var trainingLoad: TrainingLoadData = .empty
     @Published var recentWorkouts: [WorkoutSummary] = []
     @Published var todayWorkouts: [WorkoutSummary] = []
+    @Published var workoutDatesForStreak: Set<Date> = []  // Dates with HealthKit workouts (for streak calculation)
     
     // User preferences (persisted)
     @Published var isHealthEnabled: Bool {
@@ -96,8 +97,9 @@ class HealthViewModel: ObservableObject {
         async let load = fetchTrainingLoad()
         async let workouts = fetchRecentWorkouts()
         async let todayW = fetchTodayWorkouts()
+        async let streakDates = fetchWorkoutDatesForStreak()
         
-        _ = await (rings, metrics, load, workouts, todayW)
+        _ = await (rings, metrics, load, workouts, todayW, streakDates)
         
         isLoading = false
     }
@@ -213,6 +215,20 @@ class HealthViewModel: ObservableObject {
             todayWorkouts = workouts.map { WorkoutSummary(from: $0) }
         } catch {
             print("Error fetching today's workouts: \(error)")
+        }
+    }
+    
+    /// Fetch workout dates from the past year for streak calculation
+    /// This includes all HealthKit workouts (Apple Watch, third-party apps, etc.)
+    func fetchWorkoutDatesForStreak() async {
+        do {
+            let workouts = try await healthService.fetchWorkoutsForStreak(days: 365)
+            let calendar = Calendar.current
+            // Convert workout dates to start of day for consistent comparison
+            let dates = Set(workouts.map { calendar.startOfDay(for: $0.startDate) })
+            workoutDatesForStreak = dates
+        } catch {
+            print("Error fetching workout dates for streak: \(error)")
         }
     }
     
