@@ -39,6 +39,18 @@ enum Tab: Int {
     }
 }
 
+// MARK: - Tab Selection Environment Key
+struct SelectedTabKey: EnvironmentKey {
+    static let defaultValue: Binding<Tab> = .constant(.dashboard)
+}
+
+extension EnvironmentValues {
+    var selectedTab: Binding<Tab> {
+        get { self[SelectedTabKey.self] }
+        set { self[SelectedTabKey.self] = newValue }
+    }
+}
+
 struct MainTabView: View {
     @EnvironmentObject var appViewModel: AppViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
@@ -51,6 +63,7 @@ struct MainTabView: View {
             // Native TabView with 5 tabs (center is invisible spacer)
             TabView(selection: $selectedTab) {
                 DashboardView()
+                    .environment(\.selectedTab, $selectedTab)
                     .tabItem {
                         Label(Tab.dashboard.label, systemImage: selectedTab == .dashboard ? Tab.dashboard.selectedIcon : Tab.dashboard.icon)
                     }

@@ -6,6 +6,7 @@ struct DashboardView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var appViewModel: AppViewModel
     @EnvironmentObject var healthViewModel: HealthViewModel
+    @Environment(\.selectedTab) var selectedTab
     
     @State private var selectedCategoryId: UUID?
     @State private var timeframe: AppViewModel.Timeframe = .twoWeeks
@@ -271,9 +272,11 @@ struct DashboardView: View {
                     }
                 }
                 
-                // Streak Badge (tappable for calendar)
+                // Streak Badge (tappable - navigates to History with integrated calendar)
                 Button {
-                    showStreakCalendar = true
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                        selectedTab.wrappedValue = .history
+                    }
                 } label: {
                     StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
                 }

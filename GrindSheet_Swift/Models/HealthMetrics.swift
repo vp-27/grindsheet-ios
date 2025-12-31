@@ -149,6 +149,11 @@ struct WorkoutSummary: Identifiable {
         }
     }
     
+    // Convenience aliases for easier access
+    var icon: String { activityIcon }
+    var type: String { activityName }
+    var distanceValue: Double { distance ?? 0 }
+    
     init(from workout: HKWorkout) {
         self.id = workout.uuid
         self.activityType = workout.workoutActivityType
@@ -156,7 +161,7 @@ struct WorkoutSummary: Identifiable {
         self.endDate = workout.endDate
         self.duration = workout.duration
         self.calories = workout.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0
-        self.distance = workout.totalDistance?.doubleValue(for: .mile())
+        self.distance = workout.totalDistance?.doubleValue(for: .meter()) // Use meters for consistency
         self.averageHeartRate = nil // Would need separate query
     }
 }
