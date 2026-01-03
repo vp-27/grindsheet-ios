@@ -18,6 +18,7 @@ struct ProgressView: View {
     @State private var showStreakCalendar: Bool = false
     @State private var viewMode: DashboardViewMode = .progress
     @State private var dashboardContext: DashboardContext = .strength
+    @State private var selectedCardioType: String = "All"
     
     enum DashboardViewMode {
         case progress
@@ -42,6 +43,15 @@ struct ProgressView: View {
             case .strength: return .brandTeal
             case .cardio: return Color(hex: "32D74B") // Apple green
             case .health: return Color(hex: "FF2D55") // Apple health red
+            }
+        }
+        
+        // Compact label for dropdown button
+        var shortLabel: String {
+            switch self {
+            case .strength: return "💪"
+            case .cardio: return "🏃"
+            case .health: return "❤️"
             }
         }
     }
@@ -244,31 +254,39 @@ struct ProgressView: View {
         VStack(alignment: .leading, spacing: 12) {
             // Top row: Title + Streak + Health indicators
             HStack(alignment: .center, spacing: 12) {
-                // Tappable Title Toggle (Progress ↔ Training Load)
-                Button {
-                    let haptic = UIImpactFeedbackGenerator(style: .light)
-                    haptic.impactOccurred()
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                        viewMode = viewMode == .progress ? .trainingLoad : .progress
-                        // Reset category selection when switching to training load
-                        if viewMode == .trainingLoad {
-                            selectedCategoryId = nil
+                // Title - Only tappable toggle in Strength context
+                if dashboardContext == .strength {
+                    // Tappable Title Toggle (Progress ↔ Training Load)
+                    Button {
+                        let haptic = UIImpactFeedbackGenerator(style: .light)
+                        haptic.impactOccurred()
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                            viewMode = viewMode == .progress ? .trainingLoad : .progress
+                            // Reset category selection when switching to training load
+                            if viewMode == .trainingLoad {
+                                selectedCategoryId = nil
+                            }
                         }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(headerTitle)
+                                .font(.system(size: 28, weight: .bold))
+                                .foregroundColor(headerTitleColor)
+                            
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.secondary)
+                                .rotationEffect(.degrees(viewMode == .trainingLoad ? 180 : 0))
+                        }
+                        .contentShape(Rectangle())
                     }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(headerTitle)
-                            .font(.system(size: 28, weight: .bold))
-                            .foregroundColor(headerTitleColor)
-                        
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.secondary)
-                            .rotationEffect(.degrees(viewMode == .trainingLoad ? 180 : 0))
-                    }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                } else {
+                    // Static title for Cardio/Health (no toggle needed)
+                    Text(headerTitle)
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundColor(headerTitleColor)
                 }
-                .buttonStyle(.plain)
                 
                 Spacer()
                 
@@ -360,36 +378,99 @@ struct ProgressView: View {
                 
                 Spacer()
                 
-                TimeframePicker(selection: $timeframe)
-                    .frame(width: 140)
+                // Timeframe picker only for Strength context
+                if dashboardContext == .strength {
+                    TimeframePicker(selection: $timeframe)
+                        .frame(width: 140)
+                }
             }
         }
         .padding(.horizontal, 20)
         .padding(.top, 16)
     }
     
-    // Dynamic header title based on view mode and category selection
+    // Subtitle content based on context
+    private var subtitleContent: some View {
+        Group {
+            switch dashboardContext {
+            case .strength:
+                if viewMode == .progress {
+                    if let gain = chartPercentGain {
+                        Text(gain.signedPercentage)
+                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
+                    }
+                } else {
+                    let loadData = healthViewModel.trainingLoad
+                    HStack(spacing: 6) {
+                        Text(loadData.loadLevel.rawValue)
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundColor(Color(hex: loadData.loadLevel.color))
+                        
+                        Image(systemName: loadData.trend.icon)
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(Color(hex: loadData.loadLevel.color))
+                    }
+                }
+                
+            case .cardio:
+                let count = healthViewModel.recentWorkouts.count
+                Text("\(count) workout\(count == 1 ? "" : "s") this week")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.secondary)
+                
+            case .health:
+                let rings = healthViewModel.activityRings
+                Text("\(Int(rings.moveCalories)) cal • \(rings.exerciseMinutes) min today")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+    
+    // Dynamic header title based on context, view mode, and category selection
     private var headerTitle: String {
-        if viewMode == .trainingLoad {
-            return "Training Load"
+        switch dashboardContext {
+        case .strength:
+            if viewMode == .trainingLoad {
+                return "Training Load"
+            }
+            if let categoryId = selectedCategoryId,
+               let category = appViewModel.categories.first(where: { $0.id == categoryId }) {
+                return "\(category.name) Progress"
+            }
+            return "Strength Progress"
+            
+        case .cardio:
+            if selectedCardioType == "All" {
+                return "Cardio Overview"
+            }
+            return "\(selectedCardioType) Workouts"
+            
+        case .health:
+            return "Health Metrics"
         }
-        if let categoryId = selectedCategoryId,
-           let category = appViewModel.categories.first(where: { $0.id == categoryId }) {
-            return "\(category.name) Progress"
-        }
-        return "Overall Progress"
     }
     
     // Dynamic header title color
     private var headerTitleColor: Color {
-        if viewMode == .trainingLoad {
-            return Color(hex: healthViewModel.trainingLoad.loadLevel.color)
+        switch dashboardContext {
+        case .strength:
+            if viewMode == .trainingLoad {
+                return Color(hex: healthViewModel.trainingLoad.loadLevel.color)
+            }
+            if let categoryId = selectedCategoryId {
+                let index = appViewModel.categories.firstIndex { $0.id == categoryId } ?? 0
+                return Color.categoryColor(for: index)
+            }
+            return .brandTeal
+            
+        case .cardio:
+            return DashboardContext.cardio.color
+            
+        case .health:
+            return DashboardContext.health.color
         }
-        if let categoryId = selectedCategoryId {
-            let index = appViewModel.categories.firstIndex { $0.id == categoryId } ?? 0
-            return Color.categoryColor(for: index)
-        }
-        return .primary
     }
     
     // MARK: - Mega Island Section (Category Filter + Feed unified)
@@ -422,8 +503,8 @@ struct ProgressView: View {
         ZStack {
             if !isSearchExpanded {
                 // Normal mode: context dropdown + filters + search button
-                HStack(spacing: 8) {
-                    // Context Dropdown Menu
+                HStack(spacing: 10) {
+                    // Context Dropdown Menu - Compact icon-based button
                     Menu {
                         ForEach(DashboardContext.allCases, id: \.self) { context in
                             Button {
@@ -431,25 +512,31 @@ struct ProgressView: View {
                                     dashboardContext = context
                                     // Reset filters when switching context
                                     selectedCategoryId = nil
+                                    selectedCardioType = "All"
                                     searchQuery = ""
+                                    // Switch to appropriate view mode
+                                    if context != .strength {
+                                        viewMode = .progress // Reset to progress when leaving strength
+                                    }
                                 }
                             } label: {
-                                Label(context.rawValue, systemImage: context.icon)
+                                Label {
+                                    Text(context.rawValue)
+                                } icon: {
+                                    Image(systemName: context.icon)
+                                }
                             }
                         }
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 5) {
                             Image(systemName: dashboardContext.icon)
-                                .font(.system(size: 14, weight: .semibold))
-                            
-                            Text(dashboardContext.rawValue)
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.system(size: 15, weight: .semibold))
                             
                             Image(systemName: "chevron.down")
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.system(size: 9, weight: .bold))
                         }
                         .foregroundColor(dashboardContext.color)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 10)
                         .padding(.vertical, 8)
                         .background(
                             Capsule()
@@ -460,8 +547,8 @@ struct ProgressView: View {
                     
                     // Divider
                     Rectangle()
-                        .fill(Color(UIColor.separator).opacity(0.4))
-                        .frame(width: 1, height: 20)
+                        .fill(Color(UIColor.separator).opacity(0.5))
+                        .frame(width: 1, height: 24)
                     
                     // Context-specific filters
                     if dashboardContext == .strength {
@@ -484,19 +571,26 @@ struct ProgressView: View {
                         .accessibilityLabel("Category filter")
                         .accessibilityHint("Select a category to filter exercises")
                     } else if dashboardContext == .cardio {
-                        // Cardio: Workout type pills (simplified for now)
+                        // Cardio: Workout type pills - NOW FUNCTIONAL
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(["All", "Run", "Walk", "Cycle", "Swim", "HIIT"], id: \.self) { type in
-                                    Text(type)
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundColor(type == "All" ? .white : .secondary)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 7)
-                                        .background(
-                                            Capsule()
-                                                .fill(type == "All" ? dashboardContext.color : Color(UIColor.tertiarySystemFill))
-                                        )
+                                    Button {
+                                        withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                                            selectedCardioType = type
+                                        }
+                                    } label: {
+                                        Text(type)
+                                            .font(.system(size: 13, weight: .medium))
+                                            .foregroundColor(selectedCardioType == type ? .white : .secondary)
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 7)
+                                            .background(
+                                                Capsule()
+                                                    .fill(selectedCardioType == type ? dashboardContext.color : Color(UIColor.tertiarySystemFill))
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
                                 }
                             }
                         }
@@ -946,14 +1040,67 @@ struct ProgressView: View {
     // MARK: - Chart Section
     private var chartSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if viewMode == .trainingLoad {
-                // Training Load Chart
-                trainingLoadChart
-            } else {
-                // Progress Chart
-                progressChartContent
+            // Chart is context-aware
+            switch dashboardContext {
+            case .strength:
+                // Strength: Show progress or training load chart
+                if viewMode == .trainingLoad {
+                    trainingLoadChart
+                } else {
+                    progressChartContent
+                }
+                
+            case .cardio:
+                // Cardio: Show a cardio-specific summary (weekly stats)
+                cardioWeeklyChart
+                
+            case .health:
+                // Health: No chart, metrics shown in feed
+                EmptyView()
             }
         }
+    }
+    
+    // MARK: - Cardio Weekly Chart
+    private var cardioWeeklyChart: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            let workouts = healthViewModel.recentWorkouts
+            let totalDuration = workouts.reduce(0) { $0 + $1.duration }
+            let totalCalories = workouts.reduce(0) { $0 + $1.calories }
+            
+            // Weekly summary stats
+            HStack(spacing: 16) {
+                CardioStatPill(
+                    icon: "figure.run",
+                    value: "\(workouts.count)",
+                    label: "workouts",
+                    color: DashboardContext.cardio.color
+                )
+                
+                CardioStatPill(
+                    icon: "clock",
+                    value: formatMinutes(totalDuration / 60),
+                    label: "total",
+                    color: DashboardContext.cardio.color
+                )
+                
+                CardioStatPill(
+                    icon: "flame",
+                    value: "\(Int(totalCalories))",
+                    label: "cal",
+                    color: DashboardContext.cardio.color
+                )
+            }
+            .padding(.vertical, 16)
+        }
+    }
+    
+    private func formatMinutes(_ minutes: TimeInterval) -> String {
+        let mins = Int(minutes)
+        if mins >= 60 {
+            return "\(mins / 60)h \(mins % 60)m"
+        }
+        return "\(mins)m"
     }
     
     // MARK: - Progress Chart Content
@@ -1235,19 +1382,19 @@ struct TrainingLoadDetailSheet: View {
                                 VStack(spacing: 8) {
                                     ZStack {
                                         Circle()
-                                            .stroke(Color(hex: "FF9500").opacity(0.2), lineWidth: 8)
+                                            .stroke(Color.brandTeal.opacity(0.2), lineWidth: 8)
                                             .frame(width: 80, height: 80)
                                         
                                         Circle()
                                             .trim(from: 0, to: data.strengthLoadContribution / 100)
-                                            .stroke(Color(hex: "FF9500"), style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                                            .stroke(Color.brandTeal, style: StrokeStyle(lineWidth: 8, lineCap: .round))
                                             .frame(width: 80, height: 80)
                                             .rotationEffect(.degrees(-90))
                                         
                                         VStack(spacing: 0) {
                                             Image(systemName: "dumbbell.fill")
                                                 .font(.system(size: 16, weight: .bold))
-                                                .foregroundColor(Color(hex: "FF9500"))
+                                                .foregroundColor(Color.brandTeal)
                                             Text("\(Int(data.strengthLoadContribution))%")
                                                 .font(.system(size: 14, weight: .bold, design: .rounded))
                                         }
@@ -1264,19 +1411,19 @@ struct TrainingLoadDetailSheet: View {
                                 VStack(spacing: 8) {
                                     ZStack {
                                         Circle()
-                                            .stroke(Color(hex: "34C759").opacity(0.2), lineWidth: 8)
+                                            .stroke(Color(hex: "32D74B").opacity(0.2), lineWidth: 8)
                                             .frame(width: 80, height: 80)
                                         
                                         Circle()
                                             .trim(from: 0, to: (100 - data.strengthLoadContribution) / 100)
-                                            .stroke(Color(hex: "34C759"), style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                                            .stroke(Color(hex: "32D74B"), style: StrokeStyle(lineWidth: 8, lineCap: .round))
                                             .frame(width: 80, height: 80)
                                             .rotationEffect(.degrees(-90))
                                         
                                         VStack(spacing: 0) {
                                             Image(systemName: "heart.fill")
                                                 .font(.system(size: 16, weight: .bold))
-                                                .foregroundColor(Color(hex: "34C759"))
+                                                .foregroundColor(Color(hex: "32D74B"))
                                             Text("\(Int(100 - data.strengthLoadContribution))%")
                                                 .font(.system(size: 14, weight: .bold, design: .rounded))
                                         }
@@ -1317,13 +1464,13 @@ struct TrainingLoadDetailSheet: View {
                                 icon: "dumbbell.fill",
                                 title: "GrindSheet",
                                 description: "Exercise details, weights, volume",
-                                color: "FF9500"
+                                color: "00DDC4" // brandTeal
                             )
                             dataSourceRow(
                                 icon: "applewatch",
                                 title: "Apple Watch",
                                 description: "Duration, calories, heart rate",
-                                color: "34C759"
+                                color: "32D74B" // Apple green
                             )
                         }
                         .padding(12)
@@ -1975,5 +2122,35 @@ struct HealthMetricRow: View {
                 .font(.system(size: 12))
                 .foregroundColor(.secondary)
         }
+    }
+}
+
+// MARK: - Cardio Stat Pill
+struct CardioStatPill: View {
+    let icon: String
+    let value: String
+    let label: String
+    let color: Color
+    
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundColor(color)
+            
+            Text(value)
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .foregroundColor(.primary)
+            
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(color.opacity(0.1))
+        )
     }
 }
