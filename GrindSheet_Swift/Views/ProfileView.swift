@@ -1,7 +1,7 @@
 import SwiftUI
 import Supabase
 
-struct SettingsView: View {
+struct ProfileView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var appViewModel: AppViewModel
     @EnvironmentObject var healthViewModel: HealthViewModel

@@ -2,7 +2,7 @@ import SwiftUI
 import Supabase
 import Charts
 
-struct DashboardView: View {
+struct ProgressView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var appViewModel: AppViewModel
     @EnvironmentObject var healthViewModel: HealthViewModel

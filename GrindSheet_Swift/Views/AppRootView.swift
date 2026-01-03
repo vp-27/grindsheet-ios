@@ -2,46 +2,42 @@ import SwiftUI
 import Auth
 
 enum Tab: Int {
-    case dashboard = 0
+    case progress = 0
     case compete = 1
     case spacer = 2  // Invisible spacer for center button
-    case history = 3
-    case settings = 4
+    case profile = 3
     
     var icon: String {
         switch self {
-        case .dashboard: return "chart.line.uptrend.xyaxis"
-        case .history: return "clock.arrow.circlepath"
+        case .progress: return "chart.line.uptrend.xyaxis"
         case .spacer: return "circle.fill" // Invisible placeholder
         case .compete: return "trophy"
-        case .settings: return "gearshape"
+        case .profile: return "gearshape"
         }
     }
     
     var selectedIcon: String {
         switch self {
-        case .dashboard: return "chart.line.uptrend.xyaxis"
-        case .history: return "clock.arrow.circlepath"
+        case .progress: return "chart.line.uptrend.xyaxis"
         case .spacer: return "circle.fill"
         case .compete: return "trophy.fill"
-        case .settings: return "gearshape.fill"
+        case .profile: return "gearshape.fill"
         }
     }
     
     var label: String {
         switch self {
-        case .dashboard: return "Progress"
-        case .history: return "History"
+        case .progress: return "Progress"
         case .spacer: return ""
         case .compete: return "Records"
-        case .settings: return "Settings"
+        case .profile: return "Profile"
         }
     }
 }
 
 // MARK: - Tab Selection Environment Key
 struct SelectedTabKey: EnvironmentKey {
-    static let defaultValue: Binding<Tab> = .constant(.dashboard)
+    static let defaultValue: Binding<Tab> = .constant(.progress)
 }
 
 extension EnvironmentValues {
@@ -51,23 +47,23 @@ extension EnvironmentValues {
     }
 }
 
-struct MainTabView: View {
+struct AppRootView: View {
     @EnvironmentObject var appViewModel: AppViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
     
-    @State private var selectedTab: Tab = .dashboard
+    @State private var selectedTab: Tab = .progress
     @State private var showAddLogSheet = false
     
     var body: some View {
         ZStack(alignment: .bottom) {
-            // Native TabView with 5 tabs (center is invisible spacer)
+            // Native TabView with 4 active tabs (center is invisible spacer)
             TabView(selection: $selectedTab) {
-                DashboardView()
+                ProgressView()
                     .environment(\.selectedTab, $selectedTab)
                     .tabItem {
-                        Label(Tab.dashboard.label, systemImage: selectedTab == .dashboard ? Tab.dashboard.selectedIcon : Tab.dashboard.icon)
+                        Label(Tab.progress.label, systemImage: selectedTab == .progress ? Tab.progress.selectedIcon : Tab.progress.icon)
                     }
-                    .tag(Tab.dashboard)
+                    .tag(Tab.progress)
                 
                 TournamentView()
                     .tabItem {
@@ -82,17 +78,11 @@ struct MainTabView: View {
                     }
                     .tag(Tab.spacer)
                 
-                HistoryView()
+                ProfileView()
                     .tabItem {
-                        Label(Tab.history.label, systemImage: selectedTab == .history ? Tab.history.selectedIcon : Tab.history.icon)
+                        Label(Tab.profile.label, systemImage: selectedTab == .profile ? Tab.profile.selectedIcon : Tab.profile.icon)
                     }
-                    .tag(Tab.history)
-                
-                SettingsView()
-                    .tabItem {
-                        Label(Tab.settings.label, systemImage: selectedTab == .settings ? Tab.settings.selectedIcon : Tab.settings.icon)
-                    }
-                    .tag(Tab.settings)
+                    .tag(Tab.profile)
             }
             .tint(.primary)
             .onChange(of: selectedTab) { oldValue, newValue in
@@ -139,8 +129,8 @@ struct MainTabView: View {
                     .shadow(color: Color.brandTeal.opacity(0.3), radius: 6, x: 0, y: 3)
                 
                 Image(systemName: "plus")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundColor(.black)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundColor(.black)
             }
         }
         .buttonStyle(AddButtonPressStyle())

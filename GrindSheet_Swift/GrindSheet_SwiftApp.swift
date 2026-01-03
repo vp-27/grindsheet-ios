@@ -29,7 +29,7 @@ struct GrindSheet_SwiftApp: App {
         WindowGroup {
             Group {
                 if authViewModel.isAuthenticated {
-                    MainTabView()
+                    AppRootView()
                         .environmentObject(authViewModel)
                         .environmentObject(appViewModel)
                         .environmentObject(healthViewModel)
