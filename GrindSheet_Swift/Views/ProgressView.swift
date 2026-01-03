@@ -16,7 +16,36 @@ struct ProgressView: View {
     @State private var showActivityPopup: Bool = false
     @State private var showTrainingLoadPopup: Bool = false
     @State private var showStreakCalendar: Bool = false
-    @State private var showHistorySheet: Bool = false
+    @State private var viewMode: DashboardViewMode = .progress
+    @State private var dashboardContext: DashboardContext = .strength
+    
+    enum DashboardViewMode {
+        case progress
+        case trainingLoad
+    }
+    
+    enum DashboardContext: String, CaseIterable {
+        case strength = "Strength"
+        case cardio = "Cardio"
+        case health = "Health"
+        
+        var icon: String {
+            switch self {
+            case .strength: return "dumbbell.fill"
+            case .cardio: return "figure.run"
+            case .health: return "heart.fill"
+            }
+        }
+        
+        var color: Color {
+            switch self {
+            case .strength: return .brandTeal
+            case .cardio: return Color(hex: "32D74B") // Apple green
+            case .health: return Color(hex: "FF2D55") // Apple health red
+            }
+        }
+    }
+    
     @FocusState private var isSearchFocused: Bool
     @Namespace private var searchTransition
     
@@ -206,9 +235,7 @@ struct ProgressView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
-            .sheet(isPresented: $showHistorySheet) {
-                HistoryView()
-            }
+
         }
     }
     
@@ -217,17 +244,38 @@ struct ProgressView: View {
         VStack(alignment: .leading, spacing: 12) {
             // Top row: Title + Streak + Health indicators
             HStack(alignment: .center, spacing: 12) {
-                // Progress Title
-                Text(progressTitle)
-                    .font(.system(size: 28, weight: .bold))
-                    .foregroundColor(progressTitleColor)
+                // Tappable Title Toggle (Progress ↔ Training Load)
+                Button {
+                    let haptic = UIImpactFeedbackGenerator(style: .light)
+                    haptic.impactOccurred()
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                        viewMode = viewMode == .progress ? .trainingLoad : .progress
+                        // Reset category selection when switching to training load
+                        if viewMode == .trainingLoad {
+                            selectedCategoryId = nil
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(headerTitle)
+                            .font(.system(size: 28, weight: .bold))
+                            .foregroundColor(headerTitleColor)
+                        
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.secondary)
+                            .rotationEffect(.degrees(viewMode == .trainingLoad ? 180 : 0))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                 
                 Spacer()
                 
                 // Health indicators row (only if connected)
                 if healthViewModel.isHealthEnabled && healthViewModel.isAuthorized {
                     HStack(spacing: 8) {
-                        // Training Load indicator (tappable)
+                        // Training Load indicator (tappable for details)
                         if healthViewModel.showTrainingLoad && healthViewModel.trainingLoad.currentLoad > 0 {
                             Button {
                                 showTrainingLoadPopup = true
@@ -276,24 +324,38 @@ struct ProgressView: View {
                     }
                 }
                 
-                // Streak Badge (tappable - navigates to History with integrated calendar)
-                // Streak Badge (tappable - opens History Sheet)
+                // Streak Badge (tappable - navigates to History tab)
                 Button {
                     let haptic = UIImpactFeedbackGenerator(style: .medium)
                     haptic.impactOccurred()
-                    showHistorySheet = true
+                    selectedTab.wrappedValue = .history
                 } label: {
                     StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
                 }
                 .buttonStyle(.plain)
             }
             
-            // Bottom row: Percentage + Timeframe picker
+            // Bottom row: Subtitle metrics + Timeframe picker
             HStack(alignment: .center) {
-                if let gain = chartPercentGain {
-                    Text(gain.signedPercentage)
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
+                if viewMode == .progress {
+                    // Progress mode: show percentage gain
+                    if let gain = chartPercentGain {
+                        Text(gain.signedPercentage)
+                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
+                    }
+                } else {
+                    // Training Load mode: show load level
+                    let loadData = healthViewModel.trainingLoad
+                    HStack(spacing: 6) {
+                        Text(loadData.loadLevel.rawValue)
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundColor(Color(hex: loadData.loadLevel.color))
+                        
+                        Image(systemName: loadData.trend.icon)
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(Color(hex: loadData.loadLevel.color))
+                    }
                 }
                 
                 Spacer()
@@ -304,6 +366,30 @@ struct ProgressView: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, 16)
+    }
+    
+    // Dynamic header title based on view mode and category selection
+    private var headerTitle: String {
+        if viewMode == .trainingLoad {
+            return "Training Load"
+        }
+        if let categoryId = selectedCategoryId,
+           let category = appViewModel.categories.first(where: { $0.id == categoryId }) {
+            return "\(category.name) Progress"
+        }
+        return "Overall Progress"
+    }
+    
+    // Dynamic header title color
+    private var headerTitleColor: Color {
+        if viewMode == .trainingLoad {
+            return Color(hex: healthViewModel.trainingLoad.loadLevel.color)
+        }
+        if let categoryId = selectedCategoryId {
+            let index = appViewModel.categories.firstIndex { $0.id == categoryId } ?? 0
+            return Color.categoryColor(for: index)
+        }
+        return .primary
     }
     
     // MARK: - Mega Island Section (Category Filter + Feed unified)
@@ -333,55 +419,123 @@ struct ProgressView: View {
     
     // MARK: - Category Filter Bar (for mega island)
     private var categoryFilterBar: some View {
-        let categoryItems: [ScrollableSegmentPicker<UUID>.SegmentItem] = appViewModel.categories.enumerated().map { index, category in
-            ScrollableSegmentPicker<UUID>.SegmentItem(
-                id: category.id,
-                title: category.name,
-                color: Color.categoryColor(for: index)
-            )
-        }
-        
-        return ZStack {
+        ZStack {
             if !isSearchExpanded {
-                // Category mode: picker + search button
-                HStack(spacing: 0) {
-                    ScrollableSegmentPicker<UUID>(
-                        items: categoryItems,
-                        selection: $selectedCategoryId,
-                        showAllOption: true,
-                        allOptionTitle: "All",
-                        showBackground: false
-                    )
-                    .accessibilityLabel("Category filter")
-                    .accessibilityHint("Select a category to filter exercises")
+                // Normal mode: context dropdown + filters + search button
+                HStack(spacing: 8) {
+                    // Context Dropdown Menu
+                    Menu {
+                        ForEach(DashboardContext.allCases, id: \.self) { context in
+                            Button {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                    dashboardContext = context
+                                    // Reset filters when switching context
+                                    selectedCategoryId = nil
+                                    searchQuery = ""
+                                }
+                            } label: {
+                                Label(context.rawValue, systemImage: context.icon)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: dashboardContext.icon)
+                                .font(.system(size: 14, weight: .semibold))
+                            
+                            Text(dashboardContext.rawValue)
+                                .font(.system(size: 14, weight: .semibold))
+                            
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .foregroundColor(dashboardContext.color)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(
+                            Capsule()
+                                .fill(dashboardContext.color.opacity(0.15))
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    
+                    // Divider
+                    Rectangle()
+                        .fill(Color(UIColor.separator).opacity(0.4))
+                        .frame(width: 1, height: 20)
+                    
+                    // Context-specific filters
+                    if dashboardContext == .strength {
+                        // Strength: Category picker
+                        let categoryItems: [ScrollableSegmentPicker<UUID>.SegmentItem] = appViewModel.categories.enumerated().map { index, category in
+                            ScrollableSegmentPicker<UUID>.SegmentItem(
+                                id: category.id,
+                                title: category.name,
+                                color: Color.categoryColor(for: index)
+                            )
+                        }
+                        
+                        ScrollableSegmentPicker<UUID>(
+                            items: categoryItems,
+                            selection: $selectedCategoryId,
+                            showAllOption: true,
+                            allOptionTitle: "All",
+                            showBackground: false
+                        )
+                        .accessibilityLabel("Category filter")
+                        .accessibilityHint("Select a category to filter exercises")
+                    } else if dashboardContext == .cardio {
+                        // Cardio: Workout type pills (simplified for now)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(["All", "Run", "Walk", "Cycle", "Swim", "HIIT"], id: \.self) { type in
+                                    Text(type)
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundColor(type == "All" ? .white : .secondary)
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 7)
+                                        .background(
+                                            Capsule()
+                                                .fill(type == "All" ? dashboardContext.color : Color(UIColor.tertiarySystemFill))
+                                        )
+                                }
+                            }
+                        }
+                    } else {
+                        // Health: simplified (no filters needed)
+                        Text("Today's Metrics")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
                     
                     Spacer(minLength: 8)
                     
-                    // Search button
-                    Button {
-                        let haptic = UIImpactFeedbackGenerator(style: .medium)
-                        haptic.impactOccurred()
-                        
-                        withAnimation(.smooth(duration: 0.45, extraBounce: 0.06)) {
-                            isSearchExpanded = true
+                    // Search button (only for strength context)
+                    if dashboardContext == .strength {
+                        Button {
+                            let haptic = UIImpactFeedbackGenerator(style: .medium)
+                            haptic.impactOccurred()
+                            
+                            withAnimation(.smooth(duration: 0.45, extraBounce: 0.06)) {
+                                isSearchExpanded = true
+                            }
+                            
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                                isSearchFocused = true
+                            }
+                        } label: {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.secondary)
+                                .frame(width: 36, height: 36)
+                                .background(
+                                    Circle()
+                                        .fill(Color(UIColor.tertiarySystemFill))
+                                )
+                                .contentShape(Circle())
                         }
-                        
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                            isSearchFocused = true
-                        }
-                    } label: {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(.secondary)
-                            .frame(width: 36, height: 36)
-                            .background(
-                                Circle()
-                                    .fill(Color(UIColor.tertiarySystemFill))
-                            )
-                            .contentShape(Circle())
+                        .buttonStyle(ScaleButtonStyle(scale: 0.92))
+                        .accessibilityLabel("Search exercises")
                     }
-                    .buttonStyle(ScaleButtonStyle(scale: 0.92))
-                    .accessibilityLabel("Search exercises")
                 }
                 .transition(.scale(scale: 0.96).combined(with: .opacity))
             } else {
@@ -443,12 +597,27 @@ struct ProgressView: View {
         }
         .animation(.smooth(duration: 0.35, extraBounce: 0.05), value: isSearchExpanded)
         .animation(.smooth(duration: 0.25), value: searchQuery.isEmpty)
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: dashboardContext)
     }
     
     // MARK: - Integrated Feed Content (for mega island)
     private var integratedFeedContent: some View {
         VStack(spacing: 10) {
-            if exerciseProgressItems.isEmpty && !hasHealthData {
+            switch dashboardContext {
+            case .strength:
+                strengthFeedContent
+            case .cardio:
+                cardioFeedContent
+            case .health:
+                healthFeedContent
+            }
+        }
+    }
+    
+    // MARK: - Strength Feed Content
+    private var strengthFeedContent: some View {
+        Group {
+            if exerciseProgressItems.isEmpty {
                 EmptyStateView(
                     icon: searchQuery.isEmpty ? "dumbbell.fill" : "magnifyingglass",
                     title: searchQuery.isEmpty ? "No Progress Data Yet" : "No Results",
@@ -489,6 +658,107 @@ struct ProgressView: View {
                         TrainingLoadCard(data: data)
                     }
                 }
+            }
+        }
+    }
+    
+    // MARK: - Cardio Feed Content
+    private var cardioFeedContent: some View {
+        Group {
+            let workouts = healthViewModel.recentWorkouts
+            
+            if workouts.isEmpty {
+                EmptyStateView(
+                    icon: "figure.run",
+                    title: "No Cardio Data",
+                    message: "Connect Apple Health to see your workouts"
+                )
+                .padding(.vertical, 40)
+            } else {
+                ForEach(workouts) { workout in
+                    CardioWorkoutCard(workout: workout)
+                }
+            }
+        }
+    }
+    
+    // MARK: - Health Feed Content
+    private var healthFeedContent: some View {
+        VStack(spacing: 12) {
+            // Activity Summary
+            if healthViewModel.isAuthorized {
+                let rings = healthViewModel.activityRings
+                
+                // Activity Rings summary card
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Activity")
+                            .font(.system(size: 16, weight: .semibold))
+                        Spacer()
+                        Text("Today")
+                            .font(.system(size: 13))
+                            .foregroundColor(.secondary)
+                    }
+                    
+                    HStack(spacing: 20) {
+                        ActivityRingsView(
+                            data: rings,
+                            size: 80,
+                            lineWidth: 10,
+                            showLabels: false
+                        )
+                        
+                        VStack(alignment: .leading, spacing: 8) {
+                            HealthMetricRow(
+                                label: "Move",
+                                value: "\(Int(rings.moveCalories))",
+                                unit: "cal",
+                                color: Color(hex: "FF2D55")
+                            )
+                            HealthMetricRow(
+                                label: "Exercise",
+                                value: "\(rings.exerciseMinutes)",
+                                unit: "min",
+                                color: Color(hex: "32D74B")
+                            )
+                            HealthMetricRow(
+                                label: "Stand",
+                                value: "\(rings.standHours)",
+                                unit: "hrs",
+                                color: Color(hex: "00D4FF")
+                            )
+                        }
+                    }
+                }
+                .padding(16)
+                .background(Color(UIColor.secondarySystemBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                
+                // Today's metrics
+                let todayMetrics = healthViewModel.todayMetrics
+                
+                if todayMetrics.steps > 0 || todayMetrics.distance > 0 {
+                    HStack(spacing: 12) {
+                        HealthMetricCardIsland(
+                            type: .steps,
+                            value: todayMetrics.steps,
+                            subtitle: "steps"
+                        )
+                        
+                        HealthMetricCardIsland(
+                            type: .distance,
+                            value: todayMetrics.distance,
+                            subtitle: String(format: "%.1f mi", todayMetrics.distance / 1609.34)
+                        )
+                    }
+                }
+            } else {
+                EmptyStateView(
+                    icon: "heart.fill",
+                    title: "Connect Apple Health",
+                    message: "View your activity, steps, and more"
+                )
+                .padding(.vertical, 40)
             }
         }
     }
@@ -673,28 +943,22 @@ struct ProgressView: View {
         return .primary
     }
     
-    // Dynamic title based on category selection
-    private var progressTitle: String {
-        if let categoryId = selectedCategoryId,
-           let category = appViewModel.categories.first(where: { $0.id == categoryId }) {
-            return "\(category.name) Progress"
-        }
-        return "Overall Progress"
-    }
-    
-    // Dynamic color based on category selection
-    private var progressTitleColor: Color {
-        if let categoryId = selectedCategoryId {
-            let index = appViewModel.categories.firstIndex { $0.id == categoryId } ?? 0
-            return Color.categoryColor(for: index)
-        }
-        return .primary
-    }
-    
     // MARK: - Chart Section
     private var chartSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            // Chart
+            if viewMode == .trainingLoad {
+                // Training Load Chart
+                trainingLoadChart
+            } else {
+                // Progress Chart
+                progressChartContent
+            }
+        }
+    }
+    
+    // MARK: - Progress Chart Content
+    private var progressChartContent: some View {
+        Group {
             let chartData = selectedCategoryId == nil ?
                 appViewModel.getOverallProgressChartData(timeframe: timeframe) :
                 appViewModel.getCategoryProgressChartData(categoryId: selectedCategoryId!, timeframe: timeframe)
@@ -732,6 +996,76 @@ struct ProgressView: View {
                     scrubData: $chartScrubData
                 )
                 .frame(height: 240)
+                .padding(.vertical, 16)
+            }
+        }
+    }
+    
+    // MARK: - Training Load Chart
+    private var trainingLoadChart: some View {
+        let loadHistory = healthViewModel.trainingLoad.dailyLoadHistory
+        
+        return Group {
+            if loadHistory.isEmpty {
+                EmptyStateView(
+                    icon: "chart.bar.fill",
+                    title: "No Training Data",
+                    message: "Log workouts to see your training load over time"
+                )
+                .padding(.horizontal, 20)
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    // Stacked bar chart for daily load
+                    Chart {
+                        ForEach(loadHistory) { day in
+                            // Strength load (bottom)
+                            BarMark(
+                                x: .value("Date", day.date, unit: .day),
+                                y: .value("Load", day.strengthLoad)
+                            )
+                            .foregroundStyle(Color.brandTeal.gradient)
+                            
+                            // Cardio load (stacked on top)
+                            BarMark(
+                                x: .value("Date", day.date, unit: .day),
+                                y: .value("Load", day.cardioLoad)
+                            )
+                            .foregroundStyle(Color(hex: "32D74B").gradient)
+                        }
+                    }
+                    .chartYAxis {
+                        AxisMarks(position: .leading)
+                    }
+                    .chartXAxis {
+                        AxisMarks(values: .stride(by: .day, count: 3)) { value in
+                            AxisGridLine()
+                            AxisValueLabel(format: .dateTime.day().month(.abbreviated))
+                        }
+                    }
+                    .frame(height: 200)
+                    
+                    // Legend
+                    HStack(spacing: 16) {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(Color.brandTeal)
+                                .frame(width: 10, height: 10)
+                            Text("Strength")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(Color(hex: "32D74B"))
+                                .frame(width: 10, height: 10)
+                            Text("Cardio")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .padding(.leading, 8)
+                }
                 .padding(.vertical, 16)
             }
         }
@@ -1528,5 +1862,118 @@ private func extractString(from json: AnyJSON?) -> String? {
         return value
     default:
         return nil
+    }
+}
+
+// MARK: - Cardio Workout Card
+struct CardioWorkoutCard: View {
+    let workout: WorkoutSummary
+    
+    var body: some View {
+        HStack(spacing: 14) {
+            // Workout type icon
+            Image(systemName: workout.icon)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundColor(.white)
+                .frame(width: 44, height: 44)
+                .background(
+                    Circle()
+                        .fill(Color(hex: workout.activityColor))
+                )
+            
+            // Workout details
+            VStack(alignment: .leading, spacing: 4) {
+                Text(workout.activityName)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.primary)
+                
+                HStack(spacing: 12) {
+                    // Duration
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 11))
+                        Text(formatDuration(workout.duration))
+                            .font(.system(size: 13))
+                    }
+                    .foregroundColor(.secondary)
+                    
+                    // Distance or calories
+                    if workout.distanceValue > 0 {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.left.arrow.right")
+                                .font(.system(size: 11))
+                            Text(String(format: "%.1f mi", workout.distanceValue / 1609.34))
+                                .font(.system(size: 13))
+                        }
+                        .foregroundColor(.secondary)
+                    } else {
+                        HStack(spacing: 4) {
+                            Image(systemName: "flame")
+                                .font(.system(size: 11))
+                            Text("\(Int(workout.calories)) cal")
+                                .font(.system(size: 13))
+                        }
+                        .foregroundColor(.secondary)
+                    }
+                }
+            }
+            
+            Spacer()
+            
+            // Date
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(workout.startDate.formatted(date: .abbreviated, time: .omitted))
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+                
+                Text(workout.startDate.formatted(date: .omitted, time: .shortened))
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary.opacity(0.7))
+            }
+        }
+        .padding(14)
+        .background(Color(UIColor.secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+    
+    private func formatDuration(_ duration: TimeInterval) -> String {
+        let hours = Int(duration) / 3600
+        let minutes = Int(duration) / 60 % 60
+        
+        if hours > 0 {
+            return "\(hours)h \(minutes)m"
+        } else {
+            return "\(minutes)m"
+        }
+    }
+}
+
+// MARK: - Health Metric Row
+struct HealthMetricRow: View {
+    let label: String
+    let value: String
+    let unit: String
+    let color: Color
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(color)
+                .frame(width: 8, height: 8)
+            
+            Text(label)
+                .font(.system(size: 13))
+                .foregroundColor(.secondary)
+            
+            Spacer()
+            
+            Text(value)
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .foregroundColor(.primary)
+            
+            Text(unit)
+                .font(.system(size: 12))
+                .foregroundColor(.secondary)
+        }
     }
 }

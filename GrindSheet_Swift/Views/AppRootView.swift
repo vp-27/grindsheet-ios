@@ -2,34 +2,38 @@ import SwiftUI
 import Auth
 
 enum Tab: Int {
-    case progress = 0
-    case compete = 1
+    case home = 0
+    case analyze = 1
     case spacer = 2  // Invisible spacer for center button
-    case profile = 3
+    case history = 3
+    case profile = 4
     
     var icon: String {
         switch self {
-        case .progress: return "chart.line.uptrend.xyaxis"
+        case .home: return "house"
+        case .analyze: return "chart.xyaxis.line"
         case .spacer: return "circle.fill" // Invisible placeholder
-        case .compete: return "trophy"
-        case .profile: return "gearshape"
+        case .history: return "clock.arrow.circlepath"
+        case .profile: return "person.circle"
         }
     }
     
     var selectedIcon: String {
         switch self {
-        case .progress: return "chart.line.uptrend.xyaxis"
+        case .home: return "house.fill"
+        case .analyze: return "chart.xyaxis.line"
         case .spacer: return "circle.fill"
-        case .compete: return "trophy.fill"
-        case .profile: return "gearshape.fill"
+        case .history: return "clock.arrow.circlepath"
+        case .profile: return "person.circle.fill"
         }
     }
     
     var label: String {
         switch self {
-        case .progress: return "Progress"
+        case .home: return "Home"
+        case .analyze: return "Analyze"
         case .spacer: return ""
-        case .compete: return "Records"
+        case .history: return "History"
         case .profile: return "Profile"
         }
     }
@@ -37,7 +41,7 @@ enum Tab: Int {
 
 // MARK: - Tab Selection Environment Key
 struct SelectedTabKey: EnvironmentKey {
-    static let defaultValue: Binding<Tab> = .constant(.progress)
+    static let defaultValue: Binding<Tab> = .constant(.home)
 }
 
 extension EnvironmentValues {
@@ -51,25 +55,25 @@ struct AppRootView: View {
     @EnvironmentObject var appViewModel: AppViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
     
-    @State private var selectedTab: Tab = .progress
+    @State private var selectedTab: Tab = .home
     @State private var showAddLogSheet = false
     
     var body: some View {
         ZStack(alignment: .bottom) {
-            // Native TabView with 4 active tabs (center is invisible spacer)
+            // Native TabView with 5 tabs (center is invisible spacer for + button)
             TabView(selection: $selectedTab) {
                 ProgressView()
                     .environment(\.selectedTab, $selectedTab)
                     .tabItem {
-                        Label(Tab.progress.label, systemImage: selectedTab == .progress ? Tab.progress.selectedIcon : Tab.progress.icon)
+                        Label(Tab.home.label, systemImage: selectedTab == .home ? Tab.home.selectedIcon : Tab.home.icon)
                     }
-                    .tag(Tab.progress)
+                    .tag(Tab.home)
                 
-                TournamentView()
+                AnalyzePlaceholderView()
                     .tabItem {
-                        Label(Tab.compete.label, systemImage: selectedTab == .compete ? Tab.compete.selectedIcon : Tab.compete.icon)
+                        Label(Tab.analyze.label, systemImage: selectedTab == .analyze ? Tab.analyze.selectedIcon : Tab.analyze.icon)
                     }
-                    .tag(Tab.compete)
+                    .tag(Tab.analyze)
                 
                 // Invisible spacer tab - creates gap for custom button
                 Color.clear
@@ -77,6 +81,12 @@ struct AppRootView: View {
                         Text("") // Empty to create space
                     }
                     .tag(Tab.spacer)
+                
+                HistoryView()
+                    .tabItem {
+                        Label(Tab.history.label, systemImage: selectedTab == .history ? Tab.history.selectedIcon : Tab.history.icon)
+                    }
+                    .tag(Tab.history)
                 
                 ProfileView()
                     .tabItem {
@@ -654,4 +664,55 @@ struct AddLogSheet: View {
     }
 }
 
-
+// MARK: - Analyze Placeholder View (Coming Soon)
+struct AnalyzePlaceholderView: View {
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 24) {
+                Spacer()
+                
+                // Icon
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.brandTeal.opacity(0.2), Color.brandTeal.opacity(0.05)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 120, height: 120)
+                    
+                    Image(systemName: "chart.xyaxis.line")
+                        .font(.system(size: 48, weight: .medium))
+                        .foregroundColor(.brandTeal)
+                }
+                
+                // Text
+                VStack(spacing: 8) {
+                    Text("Deep Analytics")
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundColor(.primary)
+                    
+                    Text("Coming Soon")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundColor(.brandTeal)
+                }
+                
+                // Description
+                Text("Track personal records, compare trends over time, and get insights into your training patterns.")
+                    .font(.system(size: 15))
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
+                
+                Spacer()
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(UIColor.systemBackground))
+            .navigationTitle("Analyze")
+            .navigationBarTitleDisplayMode(.large)
+        }
+    }
+}

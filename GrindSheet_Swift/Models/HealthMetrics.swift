@@ -231,11 +231,11 @@ struct TrainingLoadData {
         
         var color: String {
             switch self {
-            case .veryLow: return "4A90D9"
-            case .low: return "34C759"
-            case .moderate: return "FFD60A"
-            case .high: return "FF9500"
-            case .veryHigh: return "FF3B30"
+            case .veryLow: return "64748B"   // Slate - neutral, clearly "low"
+            case .low: return "6366F1"       // Indigo - distinct from all categories
+            case .moderate: return "A855F7"   // Plum - unique purple shade
+            case .high: return "F97316"       // Vibrant Orange (distinct from Chest yellow)
+            case .veryHigh: return "DC2626"   // Crimson - darker red than Core
             }
         }
     }
