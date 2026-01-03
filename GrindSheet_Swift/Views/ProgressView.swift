@@ -1486,10 +1486,10 @@ struct TrainingLoadDetailSheet: View {
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundColor(.primary)
                             
-                            factorRow(icon: "scalemass.fill", text: "Volume: Total weight lifted (GrindSheet)", color: "FF9500")
-                            factorRow(icon: "calendar", text: "Frequency: Training days per week", color: "FF9500")
-                            factorRow(icon: "square.grid.2x2.fill", text: "Variety: Different exercises logged", color: "FF9500")
-                            factorRow(icon: "flame.fill", text: "Effort: Duration & calories (Watch)", color: "FF9500")
+                            factorRow(icon: "scalemass.fill", text: "Volume: Total weight lifted (GrindSheet)", color: "00DDC4")
+                            factorRow(icon: "calendar", text: "Frequency: Training days per week", color: "00DDC4")
+                            factorRow(icon: "square.grid.2x2.fill", text: "Variety: Different exercises logged", color: "00DDC4")
+                            factorRow(icon: "flame.fill", text: "Effort: Duration & calories (Watch)", color: "00DDC4")
                         }
                         .padding(.top, 4)
                         
@@ -1500,11 +1500,11 @@ struct TrainingLoadDetailSheet: View {
                             .padding(.top, 8)
                         
                         VStack(alignment: .leading, spacing: 8) {
-                            loadLevelRow(level: "Very Low", range: "0-20", color: "4A90D9", description: "Light activity, good for recovery")
-                            loadLevelRow(level: "Low", range: "20-40", color: "34C759", description: "Moderate activity level")
-                            loadLevelRow(level: "Moderate", range: "40-60", color: "FFD60A", description: "Balanced training")
-                            loadLevelRow(level: "High", range: "60-80", color: "FF9500", description: "Intense training period")
-                            loadLevelRow(level: "Very High", range: "80+", color: "FF3B30", description: "Consider extra recovery")
+                            loadLevelRow(level: "Very Low", range: "0-20", color: "64748B", description: "Light activity, good for recovery")
+                            loadLevelRow(level: "Low", range: "20-40", color: "6366F1", description: "Moderate activity level")
+                            loadLevelRow(level: "Moderate", range: "40-60", color: "A855F7", description: "Balanced training")
+                            loadLevelRow(level: "High", range: "60-80", color: "F97316", description: "Intense training period")
+                            loadLevelRow(level: "Very High", range: "80+", color: "DC2626", description: "Consider extra recovery")
                         }
                     }
                     .padding(16)
@@ -1622,7 +1622,7 @@ struct TrainingLoadHistoryChart: View {
                             x: .value("Date", day.date, unit: .day),
                             y: .value("Load", day.strengthLoad)
                         )
-                        .foregroundStyle(Color(hex: "FF9500").gradient)
+                        .foregroundStyle(Color.brandTeal.gradient)
                         .cornerRadius(3)
                         
                         // Cardio bars stacked on top
@@ -1630,7 +1630,7 @@ struct TrainingLoadHistoryChart: View {
                             x: .value("Date", day.date, unit: .day),
                             y: .value("Load", day.cardioLoad)
                         )
-                        .foregroundStyle(Color(hex: "34C759").gradient)
+                        .foregroundStyle(Color(hex: "32D74B").gradient)
                         .cornerRadius(3)
                     }
                 }
@@ -1664,12 +1664,12 @@ struct TrainingLoadHistoryChart: View {
                             VStack(spacing: 0) {
                                 // Cardio (top)
                                 RoundedRectangle(cornerRadius: 2)
-                                    .fill(Color(hex: "34C759"))
+                                    .fill(Color(hex: "32D74B"))
                                     .frame(height: max(CGFloat(day.cardioLoad / maxLoad) * 100, 0))
                                 
                                 // Strength (bottom)
                                 RoundedRectangle(cornerRadius: 2)
-                                    .fill(Color(hex: "FF9500"))
+                                    .fill(Color.brandTeal)
                                     .frame(height: max(CGFloat(day.strengthLoad / maxLoad) * 100, day.strengthLoad > 0 ? 4 : 0))
                             }
                             .frame(maxHeight: 120)
@@ -1691,7 +1691,7 @@ struct TrainingLoadHistoryChart: View {
             HStack(spacing: 16) {
                 HStack(spacing: 6) {
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(Color(hex: "FF9500"))
+                        .fill(Color.brandTeal)
                         .frame(width: 12, height: 12)
                     Text("Strength")
                         .font(.system(size: 11, weight: .medium))
@@ -1700,7 +1700,7 @@ struct TrainingLoadHistoryChart: View {
                 
                 HStack(spacing: 6) {
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(Color(hex: "34C759"))
+                        .fill(Color(hex: "32D74B"))
                         .frame(width: 12, height: 12)
                     Text("Cardio")
                         .font(.system(size: 11, weight: .medium))
