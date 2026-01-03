@@ -16,6 +16,7 @@ struct DashboardView: View {
     @State private var showActivityPopup: Bool = false
     @State private var showTrainingLoadPopup: Bool = false
     @State private var showStreakCalendar: Bool = false
+    @State private var showHistorySheet: Bool = false
     @FocusState private var isSearchFocused: Bool
     @Namespace private var searchTransition
     
@@ -205,6 +206,9 @@ struct DashboardView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
+            .sheet(isPresented: $showHistorySheet) {
+                HistoryView()
+            }
         }
     }
     
@@ -273,10 +277,11 @@ struct DashboardView: View {
                 }
                 
                 // Streak Badge (tappable - navigates to History with integrated calendar)
+                // Streak Badge (tappable - opens History Sheet)
                 Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                        selectedTab.wrappedValue = .history
-                    }
+                    let haptic = UIImpactFeedbackGenerator(style: .medium)
+                    haptic.impactOccurred()
+                    showHistorySheet = true
                 } label: {
                     StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
                 }
