@@ -16,14 +16,8 @@ struct ProgressView: View {
     @State private var showActivityPopup: Bool = false
     @State private var showTrainingLoadPopup: Bool = false
     @State private var showStreakCalendar: Bool = false
-    @State private var viewMode: DashboardViewMode = .progress
     @State private var dashboardContext: DashboardContext = .strength
     @State private var selectedCardioType: String = "All"
-    
-    enum DashboardViewMode {
-        case progress
-        case trainingLoad
-    }
     
     enum DashboardContext: String, CaseIterable {
         case strength = "Strength"
@@ -252,41 +246,14 @@ struct ProgressView: View {
     // MARK: - Header Section (Large title + Health indicators)
     private var headerSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Top row: Title + Streak + Health indicators
+            // Top row: Title + Health indicators
             HStack(alignment: .center, spacing: 12) {
-                // Title - Only tappable toggle in Strength context
-                if dashboardContext == .strength {
-                    // Tappable Title Toggle (Progress ↔ Training Load)
-                    Button {
-                        let haptic = UIImpactFeedbackGenerator(style: .light)
-                        haptic.impactOccurred()
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                            viewMode = viewMode == .progress ? .trainingLoad : .progress
-                            // Reset category selection when switching to training load
-                            if viewMode == .trainingLoad {
-                                selectedCategoryId = nil
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(headerTitle)
-                                .font(.system(size: 28, weight: .bold))
-                                .foregroundColor(headerTitleColor)
-                            
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.secondary)
-                                .rotationEffect(.degrees(viewMode == .trainingLoad ? 180 : 0))
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    // Static title for Cardio/Health (no toggle needed)
-                    Text(headerTitle)
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundColor(headerTitleColor)
-                }
+                // Static title (no toggle - Training Load accessible via badge)
+                Text(headerTitle)
+                    .font(.system(size: 28, weight: .bold))
+                    .foregroundColor(headerTitleColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 
                 Spacer()
                 
@@ -355,25 +322,24 @@ struct ProgressView: View {
             
             // Bottom row: Subtitle metrics + Timeframe picker
             HStack(alignment: .center) {
-                if viewMode == .progress {
-                    // Progress mode: show percentage gain
+                // Context-aware subtitle
+                switch dashboardContext {
+                case .strength:
                     if let gain = chartPercentGain {
                         Text(gain.signedPercentage)
                             .font(.system(size: 22, weight: .bold, design: .rounded))
                             .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
                     }
-                } else {
-                    // Training Load mode: show load level
-                    let loadData = healthViewModel.trainingLoad
-                    HStack(spacing: 6) {
-                        Text(loadData.loadLevel.rawValue)
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(Color(hex: loadData.loadLevel.color))
-                        
-                        Image(systemName: loadData.trend.icon)
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(Color(hex: loadData.loadLevel.color))
-                    }
+                case .cardio:
+                    let count = healthViewModel.recentWorkouts.count
+                    Text("\(count) this week")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.secondary)
+                case .health:
+                    let rings = healthViewModel.activityRings
+                    Text("\(Int(rings.moveCalories)) cal • \(rings.exerciseMinutes) min")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.secondary)
                 }
                 
                 Spacer()
@@ -389,66 +355,24 @@ struct ProgressView: View {
         .padding(.top, 16)
     }
     
-    // Subtitle content based on context
-    private var subtitleContent: some View {
-        Group {
-            switch dashboardContext {
-            case .strength:
-                if viewMode == .progress {
-                    if let gain = chartPercentGain {
-                        Text(gain.signedPercentage)
-                            .font(.system(size: 22, weight: .bold, design: .rounded))
-                            .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
-                    }
-                } else {
-                    let loadData = healthViewModel.trainingLoad
-                    HStack(spacing: 6) {
-                        Text(loadData.loadLevel.rawValue)
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(Color(hex: loadData.loadLevel.color))
-                        
-                        Image(systemName: loadData.trend.icon)
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(Color(hex: loadData.loadLevel.color))
-                    }
-                }
-                
-            case .cardio:
-                let count = healthViewModel.recentWorkouts.count
-                Text("\(count) workout\(count == 1 ? "" : "s") this week")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.secondary)
-                
-            case .health:
-                let rings = healthViewModel.activityRings
-                Text("\(Int(rings.moveCalories)) cal • \(rings.exerciseMinutes) min today")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(.secondary)
-            }
-        }
-    }
-    
-    // Dynamic header title based on context, view mode, and category selection
+    // Dynamic header title based on context and category selection
     private var headerTitle: String {
         switch dashboardContext {
         case .strength:
-            if viewMode == .trainingLoad {
-                return "Training Load"
-            }
             if let categoryId = selectedCategoryId,
                let category = appViewModel.categories.first(where: { $0.id == categoryId }) {
-                return "\(category.name) Progress"
+                return category.name
             }
-            return "Strength Progress"
+            return "Progress"
             
         case .cardio:
             if selectedCardioType == "All" {
-                return "Cardio Overview"
+                return "Cardio"
             }
-            return "\(selectedCardioType) Workouts"
+            return selectedCardioType
             
         case .health:
-            return "Health Metrics"
+            return "Health"
         }
     }
     
@@ -456,9 +380,6 @@ struct ProgressView: View {
     private var headerTitleColor: Color {
         switch dashboardContext {
         case .strength:
-            if viewMode == .trainingLoad {
-                return Color(hex: healthViewModel.trainingLoad.loadLevel.color)
-            }
             if let categoryId = selectedCategoryId {
                 let index = appViewModel.categories.firstIndex { $0.id == categoryId } ?? 0
                 return Color.categoryColor(for: index)
@@ -514,10 +435,6 @@ struct ProgressView: View {
                                     selectedCategoryId = nil
                                     selectedCardioType = "All"
                                     searchQuery = ""
-                                    // Switch to appropriate view mode
-                                    if context != .strength {
-                                        viewMode = .progress // Reset to progress when leaving strength
-                                    }
                                 }
                             } label: {
                                 Label {
@@ -1043,12 +960,8 @@ struct ProgressView: View {
             // Chart is context-aware
             switch dashboardContext {
             case .strength:
-                // Strength: Show progress or training load chart
-                if viewMode == .trainingLoad {
-                    trainingLoadChart
-                } else {
-                    progressChartContent
-                }
+                // Strength: Show progress chart only (Training Load accessible via badge)
+                progressChartContent
                 
             case .cardio:
                 // Cardio: Show a cardio-specific summary (weekly stats)
