@@ -69,7 +69,7 @@ struct AppRootView: View {
                     }
                     .tag(Tab.home)
                 
-                AnalyzePlaceholderView()
+                AnalyzeView()
                     .tabItem {
                         Label(Tab.analyze.label, systemImage: selectedTab == .analyze ? Tab.analyze.selectedIcon : Tab.analyze.icon)
                     }
@@ -660,59 +660,6 @@ struct AddLogSheet: View {
                 isSubmitting = false
                 isPresented = false
             }
-        }
-    }
-}
-
-// MARK: - Analyze Placeholder View (Coming Soon)
-struct AnalyzePlaceholderView: View {
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 24) {
-                Spacer()
-                
-                // Icon
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.brandTeal.opacity(0.2), Color.brandTeal.opacity(0.05)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 120, height: 120)
-                    
-                    Image(systemName: "chart.xyaxis.line")
-                        .font(.system(size: 48, weight: .medium))
-                        .foregroundColor(.brandTeal)
-                }
-                
-                // Text
-                VStack(spacing: 8) {
-                    Text("Deep Analytics")
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundColor(.primary)
-                    
-                    Text("Coming Soon")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundColor(.brandTeal)
-                }
-                
-                // Description
-                Text("Track personal records, compare trends over time, and get insights into your training patterns.")
-                    .font(.system(size: 15))
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 40)
-                
-                Spacer()
-                Spacer()
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(UIColor.systemBackground))
-            .navigationTitle("Analyze")
-            .navigationBarTitleDisplayMode(.large)
         }
     }
 }
