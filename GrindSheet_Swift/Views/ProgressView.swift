@@ -1464,7 +1464,7 @@ struct TrainingLoadDetailSheet: View {
                                 icon: "dumbbell.fill",
                                 title: "GrindSheet",
                                 description: "Exercise details, weights, volume",
-                                color: "00DDC4" // brandTeal
+                                color: "FF6B35" // brandCoral
                             )
                             dataSourceRow(
                                 icon: "applewatch",
@@ -1486,10 +1486,10 @@ struct TrainingLoadDetailSheet: View {
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundColor(.primary)
                             
-                            factorRow(icon: "scalemass.fill", text: "Volume: Total weight lifted (GrindSheet)", color: "00DDC4")
-                            factorRow(icon: "calendar", text: "Frequency: Training days per week", color: "00DDC4")
-                            factorRow(icon: "square.grid.2x2.fill", text: "Variety: Different exercises logged", color: "00DDC4")
-                            factorRow(icon: "flame.fill", text: "Effort: Duration & calories (Watch)", color: "00DDC4")
+                            factorRow(icon: "scalemass.fill", text: "Volume: Total weight lifted (GrindSheet)", color: "FF6B35")
+                            factorRow(icon: "calendar", text: "Frequency: Training days per week", color: "FF6B35")
+                            factorRow(icon: "square.grid.2x2.fill", text: "Variety: Different exercises logged", color: "FF6B35")
+                            factorRow(icon: "flame.fill", text: "Effort: Duration & calories (Watch)", color: "FF6B35")
                         }
                         .padding(.top, 4)
                         

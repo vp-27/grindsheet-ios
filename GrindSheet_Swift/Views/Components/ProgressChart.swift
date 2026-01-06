@@ -47,7 +47,7 @@ struct ProgressChart: View {
         title: String? = nil,
         yAxisLabel: String = "Weight",
         isPercentage: Bool = false,
-        accentColor: Color = Color(hex: "00ddc4"),
+        accentColor: Color = .brandTeal,
         showGradient: Bool = true,
         categoryColors: [String: Color] = [:],
         isOverallView: Bool = false,

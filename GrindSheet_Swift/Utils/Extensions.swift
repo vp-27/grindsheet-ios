@@ -27,9 +27,9 @@ extension Color {
         )
     }
     
-    // MARK: - Brand Colors
-    static let brandTeal = Color(hex: "00ddc4")
-    static let brandTealDark = Color(hex: "119488")
+    // MARK: - Brand Colors (Coral-Orange - clear separation from Apple Green)
+    static let brandTeal = Color(hex: "FF6B35")  // Vibrant Coral-Orange (legacy name kept for compatibility)
+    static let brandTealDark = Color(hex: "E84A23")  // Deep Coral
     
     // MARK: - Category Colors (matching PWA)
     // Arms - Blue
