@@ -843,76 +843,82 @@ struct ExerciseCardIsland: View {
     }
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Top row: Exercise name + PR badge + chevron
-            HStack(alignment: .center, spacing: 6) {
-                Text(exerciseName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(categoryColor)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                
-                if isPR {
-                    Text("PR")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(
-                            LinearGradient(
-                                colors: [Color(hex: "f59e0b"), Color(hex: "ea580c")],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .clipShape(Capsule())
-                }
-                
-                Spacer()
-                
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.secondary.opacity(0.5))
-            }
-            
-            // Bottom row: Weight + percent on left, chart on right
-            HStack(alignment: .center, spacing: 16) {
-                // Weight and percent gain
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(weight.formatted())
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-                        .foregroundColor(.primary)
-                    Text("lbs")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.secondary)
-                    
-                    if let gain = percentGain, gain != 0 {
-                        HStack(spacing: 2) {
-                            Image(systemName: gain > 0 ? "arrow.up.right" : "arrow.down.right")
-                                .font(.system(size: 9, weight: .semibold))
-                            Text("\(abs(gain).formatted())%")
-                                .font(.system(size: 12, weight: .semibold))
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 12) {
+                // Main content
+                VStack(alignment: .leading, spacing: 8) {
+                    // Top row: Exercise name + PR badge
+                    HStack(alignment: .center, spacing: 6) {
+                        Text(exerciseName)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(categoryColor)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        
+                        if isPR {
+                            Text("PR")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(
+                                    LinearGradient(
+                                        colors: [Color(hex: "f59e0b"), Color(hex: "ea580c")],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .clipShape(Capsule())
                         }
-                        .foregroundColor(gain > 0 ? .positiveGain : .negativeGain)
-                        .padding(.leading, 4)
+                    }
+                    
+                    // Bottom row: Weight + percent on left, chart on right
+                    HStack(alignment: .center, spacing: 16) {
+                        // Weight and percent gain
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(weight.formatted())
+                                .font(.system(size: 24, weight: .bold, design: .rounded))
+                                .foregroundColor(.primary)
+                            Text("lbs")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.secondary)
+                            
+                            if let gain = percentGain, gain != 0 {
+                                HStack(spacing: 2) {
+                                    Image(systemName: gain > 0 ? "arrow.up.right" : "arrow.down.right")
+                                        .font(.system(size: 9, weight: .semibold))
+                                    Text("\(abs(gain).formatted())%")
+                                        .font(.system(size: 12, weight: .semibold))
+                                }
+                                .foregroundColor(gain > 0 ? .positiveGain : .negativeGain)
+                                .padding(.leading, 4)
+                            }
+                        }
+                        
+                        Spacer()
+                        
+                        // Mini Chart on right side of info container
+                        if let chartData = miniChartData, chartData.count > 1 {
+                            MiniProgressChart(data: chartData, color: categoryColor)
+                                .frame(width: 80, height: 32)
+                        }
                     }
                 }
                 
-                Spacer()
+                Spacer(minLength: 8)
                 
-                // Mini Chart on right
-                if let chartData = miniChartData, chartData.count > 1 {
-                    MiniProgressChart(data: chartData, color: categoryColor)
-                        .frame(width: 90, height: 36)
-                }
+                // Chevron centered vertically matching Add Exercise Menu
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(categoryColor.opacity(0.6))
             }
+            .padding(.vertical, 14)
+            .padding(.horizontal, 16)
+            .contentShape(Rectangle())
+            
+            Divider()
+                .padding(.leading, 16)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(UIColor.tertiarySystemFill).opacity(0.5))
-        )
     }
 }
 
@@ -923,48 +929,50 @@ struct HealthMetricCardIsland: View {
     var subtitle: String? = nil
     
     var body: some View {
-        HStack(spacing: 12) {
-            // Icon
-            Image(systemName: type.icon)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundColor(Color(hex: type.color))
-                .frame(width: 36, height: 36)
-                .background(
-                    Circle()
-                        .fill(Color(hex: type.color).opacity(0.15))
-                )
-            
-            // Label and value
-            VStack(alignment: .leading, spacing: 2) {
-                Text(type.label)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.secondary)
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                // Icon
+                Image(systemName: type.icon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(Color(hex: type.color))
+                    .frame(width: 36, height: 36)
+                    .background(
+                        Circle()
+                            .fill(Color(hex: type.color).opacity(0.15))
+                    )
                 
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(type.format(value: value))
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
-                        .foregroundColor(.primary)
+                // Label and value
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(type.label)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.secondary)
                     
-                    Text(type.unit)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(type.format(value: value))
+                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .foregroundColor(.primary)
+                        
+                        Text(type.unit)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                
+                Spacer()
+                
+                if let subtitle = subtitle {
+                    Text(subtitle)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.secondary)
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
             
-            Spacer()
-            
-            if let subtitle = subtitle {
-                Text(subtitle)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.secondary)
-            }
+            Divider()
+                .padding(.leading, 16)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(UIColor.tertiarySystemFill).opacity(0.5))
-        )
     }
 }
 
@@ -973,49 +981,51 @@ struct WorkoutRowIsland: View {
     let workout: WorkoutSummary
     
     var body: some View {
-        HStack(spacing: 12) {
-            // Activity icon
-            Image(systemName: workout.activityIcon)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundColor(Color(hex: workout.activityColor))
-                .frame(width: 36, height: 36)
-                .background(
-                    Circle()
-                        .fill(Color(hex: workout.activityColor).opacity(0.15))
-                )
-            
-            VStack(alignment: .leading, spacing: 2) {
-                Text(workout.activityName)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.primary)
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                // Activity icon
+                Image(systemName: workout.activityIcon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(Color(hex: workout.activityColor))
+                    .frame(width: 36, height: 36)
+                    .background(
+                        Circle()
+                            .fill(Color(hex: workout.activityColor).opacity(0.15))
+                    )
                 
-                HStack(spacing: 8) {
-                    if workout.duration > 0 {
-                        Label("\(Int(workout.duration / 60)) min", systemImage: "clock")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(workout.activityName)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.primary)
                     
-                    if workout.calories > 0 {
-                        Label("\(Int(workout.calories)) cal", systemImage: "flame")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.secondary)
+                    HStack(spacing: 8) {
+                        if workout.duration > 0 {
+                            Label("\(Int(workout.duration / 60)) min", systemImage: "clock")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(.secondary)
+                        }
+                        
+                        if workout.calories > 0 {
+                            Label("\(Int(workout.calories)) cal", systemImage: "flame")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(.secondary)
+                        }
                     }
                 }
+                
+                Spacer()
+                
+                // Time
+                Text(workout.startDate, format: .dateTime.hour().minute())
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.secondary)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
             
-            Spacer()
-            
-            // Time
-            Text(workout.startDate, format: .dateTime.hour().minute())
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(.secondary)
+            Divider()
+                .padding(.leading, 16)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(UIColor.tertiarySystemFill).opacity(0.5))
-        )
     }
 }

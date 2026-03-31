@@ -190,6 +190,7 @@ struct ProgressView: View {
                         // Progress Chart (always visible)
                         chartSection
                     }
+                    .padding(.horizontal, 16)
                     .animation(.easeInOut(duration: 0.2), value: chartScrubData != nil)
                     
                     // MARK: - Mega Island (Category Filter + Feed)
@@ -197,7 +198,7 @@ struct ProgressView: View {
                 }
                 .padding(.bottom, 100)
             }
-            .background(Color(UIColor.systemBackground))
+            .background(Color(UIColor.systemGroupedBackground))
             .refreshable {
                 if let userId = authViewModel.user?.id {
                     await appViewModel.fetchLogs(userId: userId)
@@ -405,17 +406,10 @@ struct ProgressView: View {
             
             // Content feed below (seamlessly connected)
             integratedFeedContent
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
+                .padding(.bottom, 8)
         }
-        .background(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(.ultraThinMaterial)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(Color(UIColor.separator).opacity(0.15), lineWidth: 0.5)
-        )
+        .background(Color(UIColor.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .padding(.horizontal, 16)
     }
     
@@ -613,7 +607,7 @@ struct ProgressView: View {
     
     // MARK: - Integrated Feed Content (for mega island)
     private var integratedFeedContent: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 0) {
             switch dashboardContext {
             case .strength:
                 strengthFeedContent
@@ -627,7 +621,7 @@ struct ProgressView: View {
     
     // MARK: - Strength Feed Content
     private var strengthFeedContent: some View {
-        Group {
+        VStack(spacing: 0) {
             if exerciseProgressItems.isEmpty {
                 EmptyStateView(
                     icon: searchQuery.isEmpty ? "dumbbell.fill" : "magnifyingglass",
@@ -675,7 +669,7 @@ struct ProgressView: View {
     
     // MARK: - Cardio Feed Content
     private var cardioFeedContent: some View {
-        Group {
+        VStack(spacing: 0) {
             let workouts = healthViewModel.recentWorkouts
             
             if workouts.isEmpty {
@@ -695,12 +689,12 @@ struct ProgressView: View {
     
     // MARK: - Health Feed Content
     private var healthFeedContent: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
             // Activity Summary
             if healthViewModel.isAuthorized {
                 let rings = healthViewModel.activityRings
                 
-                // Activity Rings summary card
+                // Activity Rings summary card (now row style)
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Text("Activity")
@@ -741,27 +735,29 @@ struct ProgressView: View {
                         }
                     }
                 }
-                .padding(16)
-                .background(Color(UIColor.secondarySystemBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                
+                Divider()
+                    .padding(.leading, 16)
                 
                 // Today's metrics
                 let todayMetrics = healthViewModel.todayMetrics
                 
-                if todayMetrics.steps > 0 || todayMetrics.distance > 0 {
-                    HStack(spacing: 12) {
-                        HealthMetricCardIsland(
-                            type: .steps,
-                            value: todayMetrics.steps,
-                            subtitle: "steps"
-                        )
-                        
-                        HealthMetricCardIsland(
-                            type: .distance,
-                            value: todayMetrics.distance,
-                            subtitle: String(format: "%.1f mi", todayMetrics.distance / 1609.34)
-                        )
-                    }
+                if todayMetrics.steps > 0 {
+                    HealthMetricCardIsland(
+                        type: .steps,
+                        value: todayMetrics.steps,
+                        subtitle: "steps"
+                    )
+                }
+                
+                if todayMetrics.distance > 0 {
+                    HealthMetricCardIsland(
+                        type: .distance,
+                        value: todayMetrics.distance,
+                        subtitle: String(format: "%.1f mi", todayMetrics.distance / 1609.34)
+                    )
                 }
             } else {
                 EmptyStateView(
@@ -1930,70 +1926,75 @@ struct CardioWorkoutCard: View {
     let workout: WorkoutSummary
     
     var body: some View {
-        HStack(spacing: 14) {
-            // Workout type icon
-            Image(systemName: workout.icon)
-                .font(.system(size: 20, weight: .medium))
-                .foregroundColor(.white)
-                .frame(width: 44, height: 44)
-                .background(
-                    Circle()
-                        .fill(Color(hex: workout.activityColor))
-                )
-            
-            // Workout details
-            VStack(alignment: .leading, spacing: 4) {
-                Text(workout.activityName)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.primary)
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                // Workout type icon
+                Image(systemName: workout.icon)
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundColor(.white)
+                    .frame(width: 44, height: 44)
+                    .background(
+                        Circle()
+                            .fill(Color(hex: workout.activityColor))
+                    )
                 
-                HStack(spacing: 12) {
-                    // Duration
-                    HStack(spacing: 4) {
-                        Image(systemName: "clock")
-                            .font(.system(size: 11))
-                        Text(formatDuration(workout.duration))
-                            .font(.system(size: 13))
-                    }
-                    .foregroundColor(.secondary)
+                // Workout details
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(workout.activityName)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.primary)
                     
-                    // Distance or calories
-                    if workout.distanceValue > 0 {
+                    HStack(spacing: 12) {
+                        // Duration
                         HStack(spacing: 4) {
-                            Image(systemName: "arrow.left.arrow.right")
+                            Image(systemName: "clock")
                                 .font(.system(size: 11))
-                            Text(String(format: "%.1f mi", workout.distanceValue / 1609.34))
+                            Text(formatDuration(workout.duration))
                                 .font(.system(size: 13))
                         }
                         .foregroundColor(.secondary)
-                    } else {
-                        HStack(spacing: 4) {
-                            Image(systemName: "flame")
-                                .font(.system(size: 11))
-                            Text("\(Int(workout.calories)) cal")
-                                .font(.system(size: 13))
+                        
+                        // Distance or calories
+                        if workout.distanceValue > 0 {
+                            HStack(spacing: 4) {
+                                Image(systemName: "arrow.left.arrow.right")
+                                    .font(.system(size: 11))
+                                Text(String(format: "%.1f mi", workout.distanceValue / 1609.34))
+                                    .font(.system(size: 13))
+                            }
+                            .foregroundColor(.secondary)
+                        } else {
+                            HStack(spacing: 4) {
+                                Image(systemName: "flame")
+                                    .font(.system(size: 11))
+                                Text("\(Int(workout.calories)) cal")
+                                    .font(.system(size: 13))
+                            }
+                            .foregroundColor(.secondary)
                         }
-                        .foregroundColor(.secondary)
                     }
                 }
-            }
-            
-            Spacer()
-            
-            // Date
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(workout.startDate.formatted(date: .abbreviated, time: .omitted))
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
                 
-                Text(workout.startDate.formatted(date: .omitted, time: .shortened))
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary.opacity(0.7))
+                Spacer()
+                
+                // Date
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(workout.startDate.formatted(date: .abbreviated, time: .omitted))
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                    
+                    Text(workout.startDate.formatted(date: .omitted, time: .shortened))
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary.opacity(0.7))
+                }
             }
+            .padding(.vertical, 14)
+            .padding(.horizontal, 16)
+            .contentShape(Rectangle())
+            
+            Divider()
+                .padding(.leading, 16)
         }
-        .padding(14)
-        .background(Color(UIColor.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
     
     private func formatDuration(_ duration: TimeInterval) -> String {
