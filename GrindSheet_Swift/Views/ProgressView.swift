@@ -408,8 +408,7 @@ struct ProgressView: View {
             integratedFeedContent
                 .padding(.bottom, 8)
         }
-        .background(Color(UIColor.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .glassCard(cornerRadius: 24)
         .padding(.horizontal, 16)
     }
     
