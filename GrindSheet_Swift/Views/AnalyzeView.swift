@@ -159,7 +159,7 @@ struct AnalyzeView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 100)
             }
-            .background(Color(UIColor.systemBackground))
+            .background(Color.brandBackground)
             .navigationTitle("Analyze")
             .navigationBarTitleDisplayMode(.large)
             .refreshable {

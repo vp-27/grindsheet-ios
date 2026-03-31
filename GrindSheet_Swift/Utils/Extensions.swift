@@ -105,6 +105,18 @@ extension Color {
     // MARK: - Semantic Colors
     static let positiveGain = Color(hex: "14b8a6") // Teal for gains
     static let negativeGain = Color(hex: "ef4444") // Red for losses
+    
+    // Brand Background Adapting to Light/Dark Mode
+    static let brandBackground = Color(UIColor { traitCollection in
+        switch traitCollection.userInterfaceStyle {
+        case .dark:
+            // Very dark version of brandTeal (FF6B35) for dark mode
+            return UIColor(red: 26/255.0, green: 11/255.0, blue: 5/255.0, alpha: 1.0)
+        default:
+            // Very light version of brandTeal (FF6B35) for light mode
+            return UIColor(red: 255/255.0, green: 248/255.0, blue: 242/255.0, alpha: 1.0)
+        }
+    })
 }
 
 // MARK: - View Extensions

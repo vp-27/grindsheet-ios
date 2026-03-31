@@ -121,7 +121,7 @@ struct TournamentView: View {
                 .offset(y: contentReady ? 0 : 20)
                 .animation(.easeOut(duration: 0.4), value: contentReady)
             }
-            .background(Color(UIColor.systemBackground))
+            .background(Color.brandBackground)
             .refreshable {
                 await fetchAllData()
             }
@@ -529,7 +529,7 @@ struct PRRecordCard: View {
                             UserAvatarView(user: user, size: 28)
                                 .overlay(
                                     Circle()
-                                        .stroke(Color(UIColor.systemBackground), lineWidth: 2)
+                                        .stroke(Color.brandBackground, lineWidth: 2)
                                 )
                         }
                         
@@ -545,7 +545,7 @@ struct PRRecordCard: View {
                             }
                             .overlay(
                                 Circle()
-                                    .stroke(Color(UIColor.systemBackground), lineWidth: 2)
+                                    .stroke(Color.brandBackground, lineWidth: 2)
                             )
                         }
                     }

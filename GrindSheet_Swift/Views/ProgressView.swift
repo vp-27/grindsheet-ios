@@ -198,7 +198,7 @@ struct ProgressView: View {
                 }
                 .padding(.bottom, 100)
             }
-            .background(Color(UIColor.systemGroupedBackground))
+            .background(Color.brandBackground)
             .refreshable {
                 if let userId = authViewModel.user?.id {
                     await appViewModel.fetchLogs(userId: userId)

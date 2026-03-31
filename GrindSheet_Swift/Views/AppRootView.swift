@@ -237,7 +237,7 @@ struct AddLogSheet: View {
             .background(
                 (selectedCategory != nil || selectedExercise != nil || preselectedExercise != nil)
                     ? currentCategoryColor.opacity(0.03)
-                    : Color(UIColor.systemGroupedBackground)
+                    : Color.brandBackground
             )
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)

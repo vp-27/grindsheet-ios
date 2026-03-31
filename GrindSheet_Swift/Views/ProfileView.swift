@@ -35,7 +35,7 @@ struct ProfileView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 100)
             }
-            .background(Color(UIColor.systemBackground))
+            .background(Color.brandBackground)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.large)
             .alert("Sign Out", isPresented: $showLogoutConfirmation) {
