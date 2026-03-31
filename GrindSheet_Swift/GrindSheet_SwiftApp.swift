@@ -30,14 +30,13 @@ struct GrindSheet_SwiftApp: App {
             Group {
                 if authViewModel.isAuthenticated {
                     AppRootView()
-                        .environmentObject(authViewModel)
-                        .environmentObject(appViewModel)
-                        .environmentObject(healthViewModel)
                 } else {
                     LoginView()
-                        .environmentObject(authViewModel)
                 }
             }
+            .environmentObject(authViewModel)
+            .environmentObject(appViewModel)
+            .environmentObject(healthViewModel)
             .preferredColorScheme(colorScheme)
         }
     }
