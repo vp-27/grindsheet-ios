@@ -849,7 +849,7 @@ struct EditLogSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(categoryColor.opacity(0.03))
+            .themeBackground(categoryColor)
             .navigationTitle("Edit Log")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

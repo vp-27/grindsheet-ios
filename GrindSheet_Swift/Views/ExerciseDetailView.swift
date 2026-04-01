@@ -42,7 +42,7 @@ struct ExerciseDetailView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.brandBackground)
+        .themeBackground(.brandTeal)
         .navigationTitle("Log Workout")
         .navigationBarTitleDisplayMode(.inline)
     }

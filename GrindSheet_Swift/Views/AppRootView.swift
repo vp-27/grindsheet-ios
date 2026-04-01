@@ -234,11 +234,7 @@ struct AddLogSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(
-                (selectedCategory != nil || selectedExercise != nil || preselectedExercise != nil)
-                    ? currentCategoryColor.opacity(0.03)
-                    : Color.brandBackground
-            )
+            .themeBackground(currentCategoryColor)
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -198,7 +198,7 @@ struct ProgressView: View {
                 }
                 .padding(.bottom, 100)
             }
-            .background(Color.brandBackground)
+            .themeBackground(themeColor)
             .refreshable {
                 if let userId = authViewModel.user?.id {
                     await appViewModel.fetchLogs(userId: userId)
@@ -252,7 +252,7 @@ struct ProgressView: View {
                 // Static title (no toggle - Training Load accessible via badge)
                 Text(headerTitle)
                     .font(.system(size: 28, weight: .bold))
-                    .foregroundColor(headerTitleColor)
+                    .foregroundColor(themeColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 
@@ -377,8 +377,8 @@ struct ProgressView: View {
         }
     }
     
-    // Dynamic header title color
-    private var headerTitleColor: Color {
+    // Dynamic theme color based on context and selection
+    private var themeColor: Color {
         switch dashboardContext {
         case .strength:
             if let categoryId = selectedCategoryId {
@@ -445,12 +445,12 @@ struct ProgressView: View {
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 9, weight: .bold))
                         }
-                        .foregroundColor(dashboardContext.color)
+                        .foregroundColor(themeColor)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 8)
                         .background(
                             Capsule()
-                                .fill(dashboardContext.color.opacity(0.15))
+                                .fill(themeColor.opacity(0.15))
                         )
                     }
                     .buttonStyle(.plain)
@@ -497,7 +497,7 @@ struct ProgressView: View {
                                             .padding(.vertical, 7)
                                             .background(
                                                 Capsule()
-                                                    .fill(selectedCardioType == type ? dashboardContext.color : Color(UIColor.tertiarySystemFill))
+                                                    .fill(selectedCardioType == type ? themeColor : Color(UIColor.tertiarySystemFill))
                                             )
                                     }
                                     .buttonStyle(.plain)
@@ -1078,7 +1078,7 @@ struct ProgressView: View {
                                 x: .value("Date", day.date, unit: .day),
                                 y: .value("Load", day.strengthLoad)
                             )
-                            .foregroundStyle(Color.brandTeal.gradient)
+                            .foregroundStyle(themeColor.gradient)
                             
                             // Cardio load (stacked on top)
                             BarMark(
@@ -1103,7 +1103,7 @@ struct ProgressView: View {
                     HStack(spacing: 16) {
                         HStack(spacing: 6) {
                             Circle()
-                                .fill(Color.brandTeal)
+                                .fill(themeColor)
                                 .frame(width: 10, height: 10)
                             Text("Strength")
                                 .font(.caption)

@@ -94,6 +94,13 @@ struct TournamentView: View {
         return (yourPRs, beatingYou, filtered.count)
     }
     
+    private var themeColor: Color {
+        if let categoryId = selectedCategoryId {
+            let index = appViewModel.categories.firstIndex { $0.id == categoryId } ?? 0
+            return Color.categoryColor(for: index)
+        }
+        return .brandTeal
+    }
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -121,7 +128,7 @@ struct TournamentView: View {
                 .offset(y: contentReady ? 0 : 20)
                 .animation(.easeOut(duration: 0.4), value: contentReady)
             }
-            .background(Color.brandBackground)
+            .themeBackground(themeColor)
             .refreshable {
                 await fetchAllData()
             }
@@ -408,6 +415,13 @@ struct StatPill: View {
     let color: Color
     let icon: String
     
+    private var themeColor: Color {
+        if let categoryId = selectedCategoryId {
+            let index = appViewModel.categories.firstIndex { $0.id == categoryId } ?? 0
+            return Color.categoryColor(for: index)
+        }
+        return .brandTeal
+    }
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: icon)
@@ -435,6 +449,13 @@ struct UserAvatarView: View {
     let user: UserProfile
     var size: CGFloat = 32
     
+    private var themeColor: Color {
+        if let categoryId = selectedCategoryId {
+            let index = appViewModel.categories.firstIndex { $0.id == categoryId } ?? 0
+            return Color.categoryColor(for: index)
+        }
+        return .brandTeal
+    }
     var body: some View {
         if let avatarUrl = user.avatarUrl, let url = URL(string: avatarUrl) {
             AsyncImage(url: url) { image in
@@ -495,6 +516,13 @@ struct PRRecordCard: View {
         }
     }
     
+    private var themeColor: Color {
+        if let categoryId = selectedCategoryId {
+            let index = appViewModel.categories.firstIndex { $0.id == categoryId } ?? 0
+            return Color.categoryColor(for: index)
+        }
+        return .brandTeal
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             // Top row: Exercise name + category badge
@@ -529,7 +557,7 @@ struct PRRecordCard: View {
                             UserAvatarView(user: user, size: 28)
                                 .overlay(
                                     Circle()
-                                        .stroke(Color.brandBackground, lineWidth: 2)
+                                        .stroke(Color(UIColor.systemBackground), lineWidth: 2)
                                 )
                         }
                         
@@ -545,7 +573,7 @@ struct PRRecordCard: View {
                             }
                             .overlay(
                                 Circle()
-                                    .stroke(Color.brandBackground, lineWidth: 2)
+                                    .stroke(Color(UIColor.systemBackground), lineWidth: 2)
                             )
                         }
                     }

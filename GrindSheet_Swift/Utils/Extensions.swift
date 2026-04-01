@@ -121,6 +121,17 @@ extension Color {
 
 // MARK: - View Extensions
 extension View {
+    /// Apply dynamic theme background adaptive to light/dark mode for any color
+    func themeBackground(_ themeColor: Color, opacity: Double = 0.08) -> some View {
+        self.background(
+            ZStack {
+                Color(UIColor.systemBackground)
+                themeColor.opacity(opacity)
+            }
+            .ignoresSafeArea()
+        )
+    }
+    
     /// Apply glass card styling
     func glassCard(cornerRadius: CGFloat = 20) -> some View {
         self

@@ -74,7 +74,7 @@ struct ExerciseSpecificView: View {
             }
             .padding(.bottom, 100)
         }
-        .background(Color.brandBackground)
+        .themeBackground(categoryColor)
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
