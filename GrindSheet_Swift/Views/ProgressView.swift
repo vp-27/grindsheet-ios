@@ -16,6 +16,7 @@ struct ProgressView: View {
     @State private var showActivityPopup: Bool = false
     @State private var showTrainingLoadPopup: Bool = false
     @State private var showStreakCalendar: Bool = false
+    @State private var selectedExerciseForSheet: Exercise?
     @State private var dashboardContext: DashboardContext = .strength
     @State private var selectedCardioType: String = "All"
     
@@ -238,6 +239,13 @@ struct ProgressView: View {
                         .union(healthViewModel.workoutDatesForStreak)
                 )
                 .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+            .sheet(item: $selectedExerciseForSheet) { exercise in
+                NavigationStack {
+                    ExerciseSpecificView(exercise: exercise)
+                }
+                .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
             }
 
@@ -638,8 +646,12 @@ struct ProgressView: View {
                     case .exercise(let exerciseItem):
                         let categoryIndex = appViewModel.categories.firstIndex { $0.id == exerciseItem.exercise.categoryId } ?? 0
                         let color = Color.categoryColor(for: categoryIndex)
-                        
-                        NavigationLink(destination: ExerciseSpecificView(exercise: exerciseItem.exercise)) {
+
+                        Button {
+                            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                            impactFeedback.impactOccurred()
+                            selectedExerciseForSheet = exerciseItem.exercise
+                        } label: {
                             ExerciseCardIsland(
                                 exerciseName: exerciseItem.exercise.name,
                                 weight: exerciseItem.currentWeight,
