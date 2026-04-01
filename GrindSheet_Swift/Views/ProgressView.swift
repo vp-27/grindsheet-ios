@@ -1035,12 +1035,30 @@ struct ProgressView: View {
             }()
             
             if chartData.isEmpty {
-                EmptyStateView(
-                    icon: "chart.line.uptrend.xyaxis",
-                    title: "No Data Yet",
-                    message: "Start logging workouts to see your progress chart!"
+                VStack(spacing: 12) {
+                    Image(systemName: "chart.line.uptrend.xyaxis")
+                        .font(.system(size: 28, weight: .medium))
+                        .foregroundStyle(.secondary)
+
+                    Text("No Data Yet")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(.primary)
+
+                    Text("Start logging workouts to see your progress chart!")
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, minHeight: 240)
+                .padding(.vertical, 16)
+                .background(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(.ultraThinMaterial)
                 )
-                .padding(.horizontal, 20)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(themeColor.opacity(0.15), lineWidth: 1)
+                )
             } else {
                 ProgressChart(
                     data: chartData,

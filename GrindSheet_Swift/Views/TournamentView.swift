@@ -415,13 +415,6 @@ struct StatPill: View {
     let color: Color
     let icon: String
     
-    private var themeColor: Color {
-        if let categoryId = selectedCategoryId {
-            let index = appViewModel.categories.firstIndex { $0.id == categoryId } ?? 0
-            return Color.categoryColor(for: index)
-        }
-        return .brandTeal
-    }
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: icon)
@@ -449,13 +442,6 @@ struct UserAvatarView: View {
     let user: UserProfile
     var size: CGFloat = 32
     
-    private var themeColor: Color {
-        if let categoryId = selectedCategoryId {
-            let index = appViewModel.categories.firstIndex { $0.id == categoryId } ?? 0
-            return Color.categoryColor(for: index)
-        }
-        return .brandTeal
-    }
     var body: some View {
         if let avatarUrl = user.avatarUrl, let url = URL(string: avatarUrl) {
             AsyncImage(url: url) { image in
@@ -516,13 +502,6 @@ struct PRRecordCard: View {
         }
     }
     
-    private var themeColor: Color {
-        if let categoryId = selectedCategoryId {
-            let index = appViewModel.categories.firstIndex { $0.id == categoryId } ?? 0
-            return Color.categoryColor(for: index)
-        }
-        return .brandTeal
-    }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             // Top row: Exercise name + category badge
