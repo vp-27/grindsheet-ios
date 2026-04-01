@@ -342,7 +342,14 @@ struct ExerciseSpecificView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 32)
-                .categoryCard(color: categoryColor, cornerRadius: 16)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(categoryColor.opacity(0.2), lineWidth: 1)
+                )
             } else {
                 // Use native List for proper swipe actions
                 List {
@@ -352,6 +359,7 @@ struct ExerciseSpecificView: View {
                             categoryColor: categoryColor
                         )
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                        .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) {
@@ -376,11 +384,16 @@ struct ExerciseSpecificView: View {
                     }
                 }
                 .listStyle(.plain)
+                .scrollContentBackground(.hidden)
                 .scrollDisabled(true)
                 .frame(minHeight: CGFloat(min(exerciseLogs.count, 10)) * 80)
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color(UIColor.secondarySystemBackground))
+                        .fill(.ultraThinMaterial)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(categoryColor.opacity(0.2), lineWidth: 1)
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
@@ -513,9 +526,5 @@ struct ExerciseDetailLogRow: View {
             }
         }
         .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(categoryColor.opacity(0.08))
-        )
     }
 }

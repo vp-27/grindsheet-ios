@@ -165,10 +165,7 @@ struct ExerciseCard: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(UIColor.secondarySystemBackground))
-        )
+        .glassCard(cornerRadius: 14)
     }
 }
 
