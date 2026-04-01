@@ -162,7 +162,7 @@ struct AnalyzeView: View {
             }
             .themeBackground(.brandTeal)
             .navigationTitle("Analyze")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .refreshable {
                 if let userId = authViewModel.user?.id {
                     await appViewModel.fetchLogs(userId: userId)

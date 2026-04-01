@@ -8,6 +8,7 @@ struct SearchView: View {
     @State private var query: String = ""
     @State private var selectedScope: SearchScope = .all
     @State private var showProfileSheet = false
+    @State private var isSearchPresented = false
 
     enum SearchScope: String, CaseIterable {
         case all = "All"
@@ -86,8 +87,8 @@ struct SearchView: View {
                 }
             }
             .navigationTitle("Search")
-            .navigationBarTitleDisplayMode(.large)
-            .searchable(text: $query, prompt: "Exercises, logs, workouts")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, isPresented: $isSearchPresented, prompt: "Exercises, logs, workouts")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -97,6 +98,11 @@ struct SearchView: View {
                             .font(.system(size: 20, weight: .semibold))
                     }
                     .accessibilityLabel("Open profile")
+                }
+            }
+            .onAppear {
+                DispatchQueue.main.async {
+                    isSearchPresented = true
                 }
             }
             .sheet(isPresented: $showProfileSheet) {
@@ -201,23 +207,15 @@ struct SearchView: View {
         let category = appViewModel.categories.first(where: { $0.id == exercise.categoryId })
 
         return HStack(spacing: 12) {
-            Image(systemName: "dumbbell.fill")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(color)
-                .frame(width: 30, height: 30)
-                .background(
-                    Circle()
-                        .fill(color.opacity(0.15))
-                )
-
             VStack(alignment: .leading, spacing: 2) {
                 Text(exercise.name)
                     .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(color)
 
                 if let category {
                     Text(category.name)
                         .font(.system(size: 12))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(color.opacity(0.8))
                 }
             }
 
@@ -229,15 +227,17 @@ struct SearchView: View {
     private func logResultRow(_ log: ExerciseLog) -> some View {
         let exerciseName = appViewModel.getExerciseName(id: log.exerciseId)
         let category = categoryName(for: log.exerciseId)
+        let color = categoryColor(for: log.exerciseId)
 
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(exerciseName)
                     .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(color)
 
                 Text("\(log.weight.formatted()) lbs • \(category)")
                     .font(.system(size: 12))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(color.opacity(0.8))
 
                 if let note = log.note, !note.isEmpty {
                     Text(note)
@@ -260,18 +260,10 @@ struct SearchView: View {
         let color = Color(hex: workout.activityColor)
 
         return HStack(spacing: 12) {
-            Image(systemName: workout.icon)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(color)
-                .frame(width: 30, height: 30)
-                .background(
-                    Circle()
-                        .fill(color.opacity(0.15))
-                )
-
             VStack(alignment: .leading, spacing: 3) {
                 Text(workout.type)
                     .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(color)
 
                 Text("\(workout.durationFormatted) • \(Int(workout.calories)) cal")
                     .font(.system(size: 12))
