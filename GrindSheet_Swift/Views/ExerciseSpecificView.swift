@@ -162,10 +162,7 @@ struct ExerciseSpecificView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 180)
                 .padding(.horizontal, 20)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color(UIColor.secondarySystemBackground))
-                )
+                .categoryCard(color: categoryColor, cornerRadius: 16)
             } else {
                 // Chart with scrubbing
                 let sortedChartData = chartData.sorted { $0.date < $1.date }
@@ -345,10 +342,7 @@ struct ExerciseSpecificView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 32)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color(UIColor.secondarySystemBackground))
-                )
+                .categoryCard(color: categoryColor, cornerRadius: 16)
             } else {
                 // Use native List for proper swipe actions
                 List {
@@ -429,10 +423,7 @@ struct StatValueCard: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 20)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(UIColor.secondarySystemBackground))
-        )
+        .categoryCard(color: color, cornerRadius: 16)
     }
 }
 
@@ -522,6 +513,9 @@ struct ExerciseDetailLogRow: View {
             }
         }
         .padding(14)
-        .background(Color(UIColor.secondarySystemBackground))
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(categoryColor.opacity(0.08))
+        )
     }
 }

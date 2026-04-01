@@ -163,10 +163,10 @@ struct AddLogSheet: View {
     @EnvironmentObject var appViewModel: AppViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
     @Environment(\.colorScheme) var colorScheme
-    
+
     // Mode control
     @State private var mode: SheetMode = .log
-    
+
     enum SheetMode {
         case log
         case createExercise
@@ -200,7 +200,10 @@ struct AddLogSheet: View {
     
     // Get current category color
     private var currentCategoryColor: Color {
-        if let exercise = preselectedExercise ?? selectedExercise {
+        if mode == .createExercise, let category = newExerciseCategory {
+            let index = appViewModel.categories.firstIndex(where: { $0.id == category.id }) ?? 0
+            return Color.categoryColor(for: index)
+        } else if let exercise = preselectedExercise ?? selectedExercise {
             let index = appViewModel.categories.firstIndex(where: { $0.id == exercise.categoryId }) ?? 0
             return Color.categoryColor(for: index)
         } else if let category = selectedCategory {
@@ -225,7 +228,7 @@ struct AddLogSheet: View {
                         .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
                     }
                 }
-                
+
                 switch mode {
                 case .log:
                     logWorkoutSections
