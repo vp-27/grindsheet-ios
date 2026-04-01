@@ -6,16 +6,9 @@ struct SearchView: View {
     @EnvironmentObject var healthViewModel: HealthViewModel
 
     @State private var query: String = ""
-    @State private var selectedScope: SearchScope = .all
     @State private var showProfileSheet = false
     @State private var isSearchPresented = false
-
-    enum SearchScope: String, CaseIterable {
-        case all = "All"
-        case exercises = "Exercises"
-        case logs = "Logs"
-        case cardio = "Cardio"
-    }
+    @State private var selectedExerciseForSheet: Exercise?
 
     private var normalizedQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -32,51 +25,6 @@ struct SearchView: View {
         }
     }
 
-    private var filteredLogs: [ExerciseLog] {
-        guard !normalizedQuery.isEmpty else { return [] }
-
-        return appViewModel.exerciseLogs
-            .filter { log in
-                let exerciseName = appViewModel.getExerciseName(id: log.exerciseId).lowercased()
-                let categoryName = categoryName(for: log.exerciseId).lowercased()
-                let note = log.note?.lowercased() ?? ""
-                return exerciseName.contains(normalizedQuery)
-                    || categoryName.contains(normalizedQuery)
-                    || note.contains(normalizedQuery)
-            }
-            .sorted { $0.timestamp > $1.timestamp }
-    }
-
-    private var filteredWorkouts: [WorkoutSummary] {
-        guard !normalizedQuery.isEmpty else { return [] }
-
-        return healthViewModel.recentWorkouts
-            .filter { workout in
-                workout.type.lowercased().contains(normalizedQuery)
-            }
-            .sorted { $0.startDate > $1.startDate }
-    }
-
-    private var totalResultCount: Int {
-        var count = 0
-        if showExercisesSection { count += filteredExercises.count }
-        if showLogsSection { count += filteredLogs.count }
-        if showCardioSection { count += filteredWorkouts.count }
-        return count
-    }
-
-    private var showExercisesSection: Bool {
-        selectedScope == .all || selectedScope == .exercises
-    }
-
-    private var showLogsSection: Bool {
-        selectedScope == .all || selectedScope == .logs
-    }
-
-    private var showCardioSection: Bool {
-        selectedScope == .all || selectedScope == .cardio
-    }
-
     var body: some View {
         NavigationStack {
             Group {
@@ -88,7 +36,7 @@ struct SearchView: View {
             }
             .navigationTitle("Search")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, isPresented: $isSearchPresented, prompt: "Exercises, logs, workouts")
+            .searchable(text: $query, isPresented: $isSearchPresented, prompt: "Search exercises")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -111,29 +59,27 @@ struct SearchView: View {
                     .environmentObject(appViewModel)
                     .environmentObject(healthViewModel)
             }
+            .sheet(item: $selectedExerciseForSheet) { exercise in
+                NavigationStack {
+                    ExerciseSpecificView(exercise: exercise)
+                }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+            }
         }
     }
 
     private var emptySearchState: some View {
         List {
             Section {
-                scopePicker
-                    .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
-                    .listRowBackground(Color.clear)
-            }
-
-            Section {
-                Label("Search exercises by name or category", systemImage: "dumbbell.fill")
-                Label("Find logs by note, exercise, or muscle group", systemImage: "clock.arrow.circlepath")
-                Label("Look up cardio workouts from Apple Health", systemImage: "figure.run")
+                Label("Search exercises by name or category", systemImage: "magnifyingglass")
+                Label("Tap a result to open exercise details", systemImage: "arrow.up.right.square")
             } header: {
-                Text("Try Searching For")
+                Text("How Search Works")
             }
 
             Section {
                 infoRow(title: "Exercises", value: "\(appViewModel.exercises.count)")
-                infoRow(title: "Logs", value: "\(appViewModel.exerciseLogs.count)")
-                infoRow(title: "Cardio Workouts", value: "\(healthViewModel.recentWorkouts.count)")
             } header: {
                 Text("Available Data")
             }
@@ -145,45 +91,28 @@ struct SearchView: View {
 
     private var resultsList: some View {
         List {
-            Section {
-                scopePicker
-                    .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
-                    .listRowBackground(Color.clear)
-            }
-
-            if totalResultCount == 0 {
+            if filteredExercises.isEmpty {
                 Section {
                     EmptyStateView(
                         icon: "magnifyingglass",
                         title: "No Results",
-                        message: "No matches for \"\(query)\""
+                        message: "No exercises match \"\(query)\""
                     )
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 20)
                     .listRowBackground(Color.clear)
                 }
-            }
-
-            if showExercisesSection && !filteredExercises.isEmpty {
+            } else {
                 Section("Exercises") {
-                    ForEach(Array(filteredExercises.prefix(20))) { exercise in
-                        exerciseResultRow(exercise)
-                    }
-                }
-            }
-
-            if showLogsSection && !filteredLogs.isEmpty {
-                Section("Logs") {
-                    ForEach(Array(filteredLogs.prefix(25))) { log in
-                        logResultRow(log)
-                    }
-                }
-            }
-
-            if showCardioSection && !filteredWorkouts.isEmpty {
-                Section("Cardio") {
-                    ForEach(Array(filteredWorkouts.prefix(15))) { workout in
-                        workoutResultRow(workout)
+                    ForEach(Array(filteredExercises.prefix(40))) { exercise in
+                        Button {
+                            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                            impactFeedback.impactOccurred()
+                            selectedExerciseForSheet = exercise
+                        } label: {
+                            exerciseResultRow(exercise)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -193,18 +122,13 @@ struct SearchView: View {
         .themeBackground(.brandTeal)
     }
 
-    private var scopePicker: some View {
-        Picker("Scope", selection: $selectedScope) {
-            ForEach(SearchScope.allCases, id: \.self) { scope in
-                Text(scope.rawValue).tag(scope)
-            }
-        }
-        .pickerStyle(.segmented)
-    }
-
     private func exerciseResultRow(_ exercise: Exercise) -> some View {
         let color = categoryColor(for: exercise.categoryId)
         let category = appViewModel.categories.first(where: { $0.id == exercise.categoryId })
+        let latestLog = appViewModel.exerciseLogs
+            .filter { $0.exerciseId == exercise.id }
+            .sorted { $0.timestamp > $1.timestamp }
+            .first
 
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
@@ -217,75 +141,22 @@ struct SearchView: View {
                         .font(.system(size: 12))
                         .foregroundColor(color.opacity(0.8))
                 }
-            }
 
-            Spacer()
-        }
-        .padding(.vertical, 3)
-    }
-
-    private func logResultRow(_ log: ExerciseLog) -> some View {
-        let exerciseName = appViewModel.getExerciseName(id: log.exerciseId)
-        let category = categoryName(for: log.exerciseId)
-        let color = categoryColor(for: log.exerciseId)
-
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(exerciseName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(color)
-
-                Text("\(log.weight.formatted()) lbs • \(category)")
-                    .font(.system(size: 12))
-                    .foregroundColor(color.opacity(0.8))
-
-                if let note = log.note, !note.isEmpty {
-                    Text(note)
-                        .font(.system(size: 12))
+                if let latestLog {
+                    Text("Last: \(latestLog.weight.formatted()) lbs")
+                        .font(.system(size: 11))
                         .foregroundColor(.secondary)
-                        .lineLimit(1)
                 }
             }
 
             Spacer()
 
-            Text(log.timestamp.formattedRelative())
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(.secondary)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(.secondary.opacity(0.5))
         }
         .padding(.vertical, 3)
-    }
-
-    private func workoutResultRow(_ workout: WorkoutSummary) -> some View {
-        let color = Color(hex: workout.activityColor)
-
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(workout.type)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(color)
-
-                Text("\(workout.durationFormatted) • \(Int(workout.calories)) cal")
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
-            }
-
-            Spacer()
-
-            Text(workout.startDate.formattedRelative())
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(.secondary)
-        }
-        .padding(.vertical, 3)
-    }
-
-    private func categoryName(for exerciseId: UUID) -> String {
-        guard let exercise = appViewModel.exercises.first(where: { $0.id == exerciseId }),
-              let category = appViewModel.categories.first(where: { $0.id == exercise.categoryId }) else {
-            return "Uncategorized"
-        }
-
-        return category.name
+        .contentShape(Rectangle())
     }
 
     private func categoryColor(for categoryId: UUID) -> Color {
