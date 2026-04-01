@@ -11,6 +11,7 @@ struct AnalyzeView: View {
     @State private var selectedCompareExercise1: Exercise?
     @State private var selectedCompareExercise2: Exercise?
     @State private var showCompareSheet = false
+    @State private var showProfileSheet = false
     
     enum AnalyticsTimeframe: String, CaseIterable {
         case week = "Week"
@@ -167,6 +168,17 @@ struct AnalyzeView: View {
                     await appViewModel.fetchLogs(userId: userId)
                 }
             }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showProfileSheet = true
+                    } label: {
+                        Image(systemName: "person.crop.circle")
+                            .font(.system(size: 20, weight: .semibold))
+                    }
+                    .accessibilityLabel("Open profile")
+                }
+            }
             .sheet(isPresented: $showCompareSheet) {
                 ExerciseComparisonSheet(
                     exercises: appViewModel.exercises,
@@ -175,6 +187,12 @@ struct AnalyzeView: View {
                     exercise1: $selectedCompareExercise1,
                     exercise2: $selectedCompareExercise2
                 )
+            }
+            .sheet(isPresented: $showProfileSheet) {
+                ProfileView()
+                    .environmentObject(authViewModel)
+                    .environmentObject(appViewModel)
+                    .environmentObject(healthViewModel)
             }
         }
     }

@@ -54,6 +54,7 @@ struct HistoryView: View {
     @State private var workoutTypeFilter: WorkoutTypeFilter = .all
     @State private var isStreakCalendarExpanded: Bool = true
     @State private var selectedDate: Date? = nil  // For filtering by specific date from calendar
+    @State private var showProfileSheet = false
     
     // Edit sheet state
     @State private var editingLog: ExerciseLog? = nil
@@ -251,7 +252,17 @@ struct HistoryView: View {
             }
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.large)
-            .searchable(text: $searchQuery, prompt: "Search workouts...")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showProfileSheet = true
+                    } label: {
+                        Image(systemName: "person.crop.circle")
+                            .font(.system(size: 20, weight: .semibold))
+                    }
+                    .accessibilityLabel("Open profile")
+                }
+            }
             .refreshable {
                 if let userId = authViewModel.user?.id {
                     await appViewModel.fetchLogs(userId: userId)
@@ -273,6 +284,12 @@ struct HistoryView: View {
                 )
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showProfileSheet) {
+                ProfileView()
+                    .environmentObject(authViewModel)
+                    .environmentObject(appViewModel)
+                    .environmentObject(healthViewModel)
             }
             .alert("Delete Log", isPresented: $showDeleteConfirmation) {
                 Button("Cancel", role: .cancel) {
@@ -317,7 +334,7 @@ struct HistoryView: View {
                 title: selectedDate != nil ? "No Workouts Found" : "No Results Found",
                 message: selectedDate != nil 
                     ? "No workouts recorded for \(selectedDate!.formattedRelative())"
-                    : "Try adjusting your search or filters",
+                    : "Try adjusting your filters",
                 action: {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                         searchQuery = ""
@@ -559,7 +576,7 @@ struct HistoryView: View {
                             
                             Text(selectedDate != nil 
                                 ? "No workouts recorded for \(selectedDate!.formattedRelative())"
-                                : "Try adjusting your search or filters")
+                                : "Try adjusting your filters")
                                 .font(.system(size: 14))
                                 .foregroundColor(.secondary)
                                 .multilineTextAlignment(.center)

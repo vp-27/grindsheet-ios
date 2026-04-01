@@ -6,7 +6,7 @@ enum Tab: Int {
     case analyze = 1
     case spacer = 2  // Invisible spacer for center button
     case history = 3
-    case profile = 4
+    case search = 4
     
     var icon: String {
         switch self {
@@ -14,7 +14,7 @@ enum Tab: Int {
         case .analyze: return "chart.xyaxis.line"
         case .spacer: return "circle.fill" // Invisible placeholder
         case .history: return "clock.arrow.circlepath"
-        case .profile: return "person.circle"
+        case .search: return "magnifyingglass"
         }
     }
     
@@ -24,7 +24,7 @@ enum Tab: Int {
         case .analyze: return "chart.xyaxis.line"
         case .spacer: return "circle.fill"
         case .history: return "clock.arrow.circlepath"
-        case .profile: return "person.circle.fill"
+        case .search: return "magnifyingglass"
         }
     }
     
@@ -34,7 +34,7 @@ enum Tab: Int {
         case .analyze: return "Analyze"
         case .spacer: return ""
         case .history: return "History"
-        case .profile: return "Profile"
+        case .search: return "Search"
         }
     }
 }
@@ -88,11 +88,11 @@ struct AppRootView: View {
                     }
                     .tag(Tab.history)
                 
-                ProfileView()
+                SearchView()
                     .tabItem {
-                        Label(Tab.profile.label, systemImage: selectedTab == .profile ? Tab.profile.selectedIcon : Tab.profile.icon)
+                        Label(Tab.search.label, systemImage: selectedTab == .search ? Tab.search.selectedIcon : Tab.search.icon)
                     }
-                    .tag(Tab.profile)
+                    .tag(Tab.search)
             }
             .tint(.primary)
             .onChange(of: selectedTab) { oldValue, newValue in

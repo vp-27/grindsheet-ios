@@ -10,9 +10,7 @@ struct ProgressView: View {
     
     @State private var selectedCategoryId: UUID?
     @State private var timeframe: AppViewModel.Timeframe = .twoWeeks
-    @State private var searchQuery: String = ""
     @State private var chartScrubData: ChartScrubData?
-    @State private var isSearchExpanded: Bool = false
     @State private var showActivityPopup: Bool = false
     @State private var showTrainingLoadPopup: Bool = false
     @State private var showStreakCalendar: Bool = false
@@ -50,9 +48,6 @@ struct ProgressView: View {
             }
         }
     }
-    
-    @FocusState private var isSearchFocused: Bool
-    @Namespace private var searchTransition
     
     // Streak calculation - combines GrindSheet logs AND HealthKit workouts (Apple Watch, etc.)
     var streakInfo: (streak: Int, hasLoggedToday: Bool) {
@@ -125,13 +120,6 @@ struct ProgressView: View {
                 lastLogTimestamp: lastLog.timestamp,
                 miniChartData: Array(chartData)
             ))
-        }
-        
-        // Filter by search
-        if !searchQuery.isEmpty {
-            items = items.filter {
-                $0.exercise.name.lowercased().contains(searchQuery.lowercased())
-            }
         }
         
         // Sort by most recent
@@ -422,193 +410,101 @@ struct ProgressView: View {
     
     // MARK: - Category Filter Bar (for mega island)
     private var categoryFilterBar: some View {
-        ZStack {
-            if !isSearchExpanded {
-                // Normal mode: context dropdown + filters + search button
-                HStack(spacing: 10) {
-                    // Context Dropdown Menu - Compact icon-based button
-                    Menu {
-                        ForEach(DashboardContext.allCases, id: \.self) { context in
-                            Button {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                    dashboardContext = context
-                                    // Reset filters when switching context
-                                    selectedCategoryId = nil
-                                    selectedCardioType = "All"
-                                    searchQuery = ""
-                                }
-                            } label: {
-                                Label {
-                                    Text(context.rawValue)
-                                } icon: {
-                                    Image(systemName: context.icon)
-                                }
-                            }
+        HStack(spacing: 10) {
+            // Context Dropdown Menu - Compact icon-based button
+            Menu {
+                ForEach(DashboardContext.allCases, id: \.self) { context in
+                    Button {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                            dashboardContext = context
+                            // Reset filters when switching context
+                            selectedCategoryId = nil
+                            selectedCardioType = "All"
                         }
                     } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: dashboardContext.icon)
-                                .font(.system(size: 15, weight: .semibold))
-                            
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 9, weight: .bold))
+                        Label {
+                            Text(context.rawValue)
+                        } icon: {
+                            Image(systemName: context.icon)
                         }
-                        .foregroundColor(themeColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(
-                            Capsule()
-                                .fill(themeColor.opacity(0.15))
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    
-                    // Divider
-                    Rectangle()
-                        .fill(Color(UIColor.separator).opacity(0.5))
-                        .frame(width: 1, height: 24)
-                    
-                    // Context-specific filters
-                    if dashboardContext == .strength {
-                        // Strength: Category picker
-                        let categoryItems: [ScrollableSegmentPicker<UUID>.SegmentItem] = appViewModel.categories.enumerated().map { index, category in
-                            ScrollableSegmentPicker<UUID>.SegmentItem(
-                                id: category.id,
-                                title: category.name,
-                                color: Color.categoryColor(for: index)
-                            )
-                        }
-                        
-                        ScrollableSegmentPicker<UUID>(
-                            items: categoryItems,
-                            selection: $selectedCategoryId,
-                            showAllOption: true,
-                            allOptionTitle: "All",
-                            showBackground: false
-                        )
-                        .accessibilityLabel("Category filter")
-                        .accessibilityHint("Select a category to filter exercises")
-                    } else if dashboardContext == .cardio {
-                        // Cardio: Workout type pills - NOW FUNCTIONAL
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(["All", "Run", "Walk", "Cycle", "Swim", "HIIT"], id: \.self) { type in
-                                    Button {
-                                        withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                                            selectedCardioType = type
-                                        }
-                                    } label: {
-                                        Text(type)
-                                            .font(.system(size: 13, weight: .medium))
-                                            .foregroundColor(selectedCardioType == type ? .white : .secondary)
-                                            .padding(.horizontal, 14)
-                                            .padding(.vertical, 7)
-                                            .background(
-                                                Capsule()
-                                                    .fill(selectedCardioType == type ? themeColor : Color(UIColor.tertiarySystemFill))
-                                            )
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                    } else {
-                        // Health: simplified (no filters needed)
-                        Text("Today's Metrics")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
-                    
-                    Spacer(minLength: 8)
-                    
-                    // Search button (only for strength context)
-                    if dashboardContext == .strength {
-                        Button {
-                            let haptic = UIImpactFeedbackGenerator(style: .medium)
-                            haptic.impactOccurred()
-                            
-                            withAnimation(.smooth(duration: 0.45, extraBounce: 0.06)) {
-                                isSearchExpanded = true
-                            }
-                            
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                                isSearchFocused = true
-                            }
-                        } label: {
-                            Image(systemName: "magnifyingglass")
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundColor(.secondary)
-                                .frame(width: 36, height: 36)
-                                .background(
-                                    Circle()
-                                        .fill(Color(UIColor.tertiarySystemFill))
-                                )
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(ScaleButtonStyle(scale: 0.92))
-                        .accessibilityLabel("Search exercises")
                     }
                 }
-                .transition(.scale(scale: 0.96).combined(with: .opacity))
-            } else {
-                // Search mode
-                HStack(spacing: 12) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundColor(.secondary)
-                            .font(.system(size: 16, weight: .medium))
-                        
-                        TextField("Search exercises...", text: $searchQuery)
-                            .focused($isSearchFocused)
-                            .submitLabel(.search)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                        
-                        if !searchQuery.isEmpty {
-                            Button {
-                                let haptic = UIImpactFeedbackGenerator(style: .light)
-                                haptic.impactOccurred()
-                                searchQuery = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundColor(.secondary)
-                                    .font(.system(size: 16))
-                                    .symbolRenderingMode(.hierarchical)
-                            }
-                            .transition(.scale.combined(with: .opacity))
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(
-                        Capsule()
-                            .fill(Color(UIColor.tertiarySystemFill))
-                    )
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 1)
-                    )
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: dashboardContext.icon)
+                        .font(.system(size: 15, weight: .semibold))
                     
-                    Button("Cancel") {
-                        let haptic = UIImpactFeedbackGenerator(style: .light)
-                        haptic.impactOccurred()
-                        
-                        withAnimation(.smooth(duration: 0.45, extraBounce: 0.06)) {
-                            isSearchExpanded = false
-                            searchQuery = ""
-                        }
-                        isSearchFocused = false
-                    }
-                    .foregroundStyle(Color.accentColor)
-                    .font(.system(size: 16, weight: .semibold))
-                    .buttonStyle(ScaleButtonStyle())
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .bold))
                 }
-                .transition(.scale(scale: 0.96).combined(with: .opacity))
+                .foregroundColor(themeColor)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(
+                    Capsule()
+                        .fill(themeColor.opacity(0.15))
+                )
             }
+            .buttonStyle(.plain)
+            
+            // Divider
+            Rectangle()
+                .fill(Color(UIColor.separator).opacity(0.5))
+                .frame(width: 1, height: 24)
+            
+            // Context-specific filters
+            if dashboardContext == .strength {
+                // Strength: Category picker
+                let categoryItems: [ScrollableSegmentPicker<UUID>.SegmentItem] = appViewModel.categories.enumerated().map { index, category in
+                    ScrollableSegmentPicker<UUID>.SegmentItem(
+                        id: category.id,
+                        title: category.name,
+                        color: Color.categoryColor(for: index)
+                    )
+                }
+                
+                ScrollableSegmentPicker<UUID>(
+                    items: categoryItems,
+                    selection: $selectedCategoryId,
+                    showAllOption: true,
+                    allOptionTitle: "All",
+                    showBackground: false
+                )
+                .accessibilityLabel("Category filter")
+                .accessibilityHint("Select a category to filter exercises")
+            } else if dashboardContext == .cardio {
+                // Cardio: Workout type pills - NOW FUNCTIONAL
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(["All", "Run", "Walk", "Cycle", "Swim", "HIIT"], id: \.self) { type in
+                            Button {
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                                    selectedCardioType = type
+                                }
+                            } label: {
+                                Text(type)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(selectedCardioType == type ? .white : .secondary)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 7)
+                                    .background(
+                                        Capsule()
+                                            .fill(selectedCardioType == type ? themeColor : Color(UIColor.tertiarySystemFill))
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            } else {
+                // Health: simplified (no filters needed)
+                Text("Today's Metrics")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+            
+            Spacer(minLength: 8)
         }
-        .animation(.smooth(duration: 0.35, extraBounce: 0.05), value: isSearchExpanded)
-        .animation(.smooth(duration: 0.25), value: searchQuery.isEmpty)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: dashboardContext)
     }
     
@@ -631,11 +527,9 @@ struct ProgressView: View {
         VStack(spacing: 0) {
             if exerciseProgressItems.isEmpty {
                 EmptyStateView(
-                    icon: searchQuery.isEmpty ? "dumbbell.fill" : "magnifyingglass",
-                    title: searchQuery.isEmpty ? "No Progress Data Yet" : "No Results",
-                    message: searchQuery.isEmpty ?
-                        "Start logging your workouts to see progress!" :
-                        "No exercises match \"\(searchQuery)\""
+                    icon: "dumbbell.fill",
+                    title: "No Progress Data Yet",
+                    message: "Start logging your workouts to see progress!"
                 )
                 .padding(.vertical, 40)
             } else {
