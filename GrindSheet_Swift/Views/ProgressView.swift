@@ -18,24 +18,30 @@ struct ProgressView: View {
     @State private var dashboardContext: DashboardContext = .strength
     @State private var selectedCardioType: String = "All"
     
+    private let activityTypeFilters = ["All", "Run", "Walk", "Cycle", "Swim", "HIIT"]
+    
     enum DashboardContext: String, CaseIterable {
         case strength = "Strength"
-        case cardio = "Cardio"
-        case health = "Health"
+        case activity = "Activity"
         
         var icon: String {
             switch self {
             case .strength: return "dumbbell.fill"
-            case .cardio: return "figure.run"
-            case .health: return "heart.fill"
+            case .activity: return "heart.circle.fill"
             }
         }
         
         var color: Color {
             switch self {
             case .strength: return .brandTeal
-            case .cardio: return Color(hex: "32D74B") // Apple green
-            case .health: return Color(hex: "FF2D55") // Apple health red
+            case .activity: return Color(hex: "32D74B") // Apple green for background tint
+            }
+        }
+        
+        var accentColor: Color {
+            switch self {
+            case .strength: return .brandTeal
+            case .activity: return Color(hex: "FF2D55") // Apple health red for title/controls
             }
         }
         
@@ -43,8 +49,7 @@ struct ProgressView: View {
         var shortLabel: String {
             switch self {
             case .strength: return "💪"
-            case .cardio: return "🏃"
-            case .health: return "❤️"
+            case .activity: return "❤️"
             }
         }
     }
@@ -248,7 +253,7 @@ struct ProgressView: View {
                 // Static title (no toggle - Training Load accessible via badge)
                 Text(headerTitle)
                     .font(.system(size: 28, weight: .bold))
-                    .foregroundColor(themeColor)
+                    .foregroundColor(contextAccentColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 
@@ -256,31 +261,14 @@ struct ProgressView: View {
                 
                 // Health indicators row (only if connected)
                 if healthViewModel.isHealthEnabled && healthViewModel.isAuthorized {
-                    HStack(spacing: 8) {
-                        // Training Load indicator (tappable for details)
-                        if healthViewModel.showTrainingLoad && healthViewModel.trainingLoad.currentLoad > 0 {
-                            Button {
-                                showTrainingLoadPopup = true
-                            } label: {
-                                TrainingLoadIndicator(data: healthViewModel.trainingLoad)
-                            }
-                            .buttonStyle(.plain)
+                    // Training Load indicator (tappable for details)
+                    if healthViewModel.showTrainingLoad && healthViewModel.trainingLoad.currentLoad > 0 {
+                        Button {
+                            showTrainingLoadPopup = true
+                        } label: {
+                            TrainingLoadIndicator(data: healthViewModel.trainingLoad)
                         }
-                        
-                        // Activity Rings (tappable)
-                        if healthViewModel.showActivityRings {
-                            Button {
-                                showActivityPopup = true
-                            } label: {
-                                ActivityRingsView(
-                                    data: healthViewModel.activityRings,
-                                    size: 36,
-                                    lineWidth: 4,
-                                    showLabels: false
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
+                        .buttonStyle(.plain)
                     }
                 } else if !healthViewModel.isHealthEnabled || !healthViewModel.isAuthorized {
                     // Connect Health button (compact)
@@ -327,16 +315,18 @@ struct ProgressView: View {
                             .font(.system(size: 22, weight: .bold, design: .rounded))
                             .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
                     }
-                case .cardio:
-                    let count = healthViewModel.recentWorkouts.count
-                    Text("\(count) this week")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.secondary)
-                case .health:
-                    let rings = healthViewModel.activityRings
-                    Text("\(Int(rings.moveCalories)) cal • \(rings.exerciseMinutes) min")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.secondary)
+                case .activity:
+                    if healthViewModel.isAuthorized {
+                        let workouts = filteredActivityWorkouts
+                        let rings = healthViewModel.activityRings
+                        Text("\(workouts.count) workouts • \(Int(rings.moveCalories)) cal")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.secondary)
+                    } else {
+                        Text("Connect Apple Health")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
                 }
                 
                 Spacer()
@@ -362,14 +352,25 @@ struct ProgressView: View {
             }
             return "Progress"
             
-        case .cardio:
+        case .activity:
             if selectedCardioType == "All" {
-                return "Cardio"
+                return "Activity"
             }
             return selectedCardioType
+        }
+    }
+    
+    private var contextAccentColor: Color {
+        switch dashboardContext {
+        case .strength:
+            if let categoryId = selectedCategoryId {
+                let index = appViewModel.categories.firstIndex { $0.id == categoryId } ?? 0
+                return Color.categoryColor(for: index)
+            }
+            return DashboardContext.strength.accentColor
             
-        case .health:
-            return "Health"
+        case .activity:
+            return DashboardContext.activity.accentColor
         }
     }
     
@@ -383,11 +384,8 @@ struct ProgressView: View {
             }
             return .brandTeal
             
-        case .cardio:
-            return DashboardContext.cardio.color
-            
-        case .health:
-            return DashboardContext.health.color
+        case .activity:
+            return DashboardContext.activity.color
         }
     }
     
@@ -420,6 +418,7 @@ struct ProgressView: View {
                             // Reset filters when switching context
                             selectedCategoryId = nil
                             selectedCardioType = "All"
+                            chartScrubData = nil
                         }
                     } label: {
                         Label {
@@ -437,12 +436,12 @@ struct ProgressView: View {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 9, weight: .bold))
                 }
-                .foregroundColor(themeColor)
+                .foregroundColor(contextAccentColor)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
                 .background(
                     Capsule()
-                        .fill(themeColor.opacity(0.15))
+                        .fill(contextAccentColor.opacity(0.15))
                 )
             }
             .buttonStyle(.plain)
@@ -472,11 +471,11 @@ struct ProgressView: View {
                 )
                 .accessibilityLabel("Category filter")
                 .accessibilityHint("Select a category to filter exercises")
-            } else if dashboardContext == .cardio {
-                // Cardio: Workout type pills - NOW FUNCTIONAL
+            } else {
+                // Activity: Workout type pills
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(["All", "Run", "Walk", "Cycle", "Swim", "HIIT"], id: \.self) { type in
+                        ForEach(activityTypeFilters, id: \.self) { type in
                             Button {
                                 withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
                                     selectedCardioType = type
@@ -489,18 +488,13 @@ struct ProgressView: View {
                                     .padding(.vertical, 7)
                                     .background(
                                         Capsule()
-                                            .fill(selectedCardioType == type ? themeColor : Color(UIColor.tertiarySystemFill))
+                                            .fill(selectedCardioType == type ? contextAccentColor : Color(UIColor.tertiarySystemFill))
                                     )
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
-            } else {
-                // Health: simplified (no filters needed)
-                Text("Today's Metrics")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.secondary)
             }
             
             Spacer(minLength: 8)
@@ -514,10 +508,8 @@ struct ProgressView: View {
             switch dashboardContext {
             case .strength:
                 strengthFeedContent
-            case .cardio:
-                cardioFeedContent
-            case .health:
-                healthFeedContent
+            case .activity:
+                activityFeedContent
             }
         }
     }
@@ -572,81 +564,36 @@ struct ProgressView: View {
         }
     }
     
-    // MARK: - Cardio Feed Content
-    private var cardioFeedContent: some View {
+    // MARK: - Activity Feed Content
+    private var activityFeedContent: some View {
         VStack(spacing: 0) {
-            let workouts = healthViewModel.recentWorkouts
-            
-            if workouts.isEmpty {
-                EmptyStateView(
-                    icon: "figure.run",
-                    title: "No Cardio Data",
-                    message: "Connect Apple Health to see your workouts"
-                )
+            if !healthViewModel.isAuthorized {
+                VStack(spacing: 12) {
+                    EmptyStateView(
+                        icon: "heart.fill",
+                        title: "Connect Apple Health",
+                        message: "View activity rings, workouts, and daily metrics"
+                    )
+                    
+                    Button {
+                        Task {
+                            await healthViewModel.requestAuthorization()
+                        }
+                    } label: {
+                        Text("Connect Apple Health")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 10)
+                            .background(
+                                Capsule()
+                                    .fill(contextAccentColor)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
                 .padding(.vertical, 40)
             } else {
-                ForEach(workouts) { workout in
-                    CardioWorkoutCard(workout: workout)
-                }
-            }
-        }
-    }
-    
-    // MARK: - Health Feed Content
-    private var healthFeedContent: some View {
-        VStack(spacing: 0) {
-            // Activity Summary
-            if healthViewModel.isAuthorized {
-                let rings = healthViewModel.activityRings
-                
-                // Activity Rings summary card (now row style)
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("Activity")
-                            .font(.system(size: 16, weight: .semibold))
-                        Spacer()
-                        Text("Today")
-                            .font(.system(size: 13))
-                            .foregroundColor(.secondary)
-                    }
-                    
-                    HStack(spacing: 20) {
-                        ActivityRingsView(
-                            data: rings,
-                            size: 80,
-                            lineWidth: 10,
-                            showLabels: false
-                        )
-                        
-                        VStack(alignment: .leading, spacing: 8) {
-                            HealthMetricRow(
-                                label: "Move",
-                                value: "\(Int(rings.moveCalories))",
-                                unit: "cal",
-                                color: Color(hex: "FF2D55")
-                            )
-                            HealthMetricRow(
-                                label: "Exercise",
-                                value: "\(rings.exerciseMinutes)",
-                                unit: "min",
-                                color: Color(hex: "32D74B")
-                            )
-                            HealthMetricRow(
-                                label: "Stand",
-                                value: "\(rings.standHours)",
-                                unit: "hrs",
-                                color: Color(hex: "00D4FF")
-                            )
-                        }
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                
-                Divider()
-                    .padding(.leading, 16)
-                
-                // Today's metrics
                 let todayMetrics = healthViewModel.todayMetrics
                 
                 if todayMetrics.steps > 0 {
@@ -664,25 +611,79 @@ struct ProgressView: View {
                         subtitle: String(format: "%.1f mi", todayMetrics.distance / 1609.34)
                     )
                 }
-            } else {
-                EmptyStateView(
-                    icon: "heart.fill",
-                    title: "Connect Apple Health",
-                    message: "View your activity, steps, and more"
-                )
-                .padding(.vertical, 40)
+                
+                if todayMetrics.heartRate > 0 {
+                    let subtitle = todayMetrics.restingHeartRate > 0 ?
+                        "Resting: \(Int(todayMetrics.restingHeartRate))" : nil
+                    
+                    HealthMetricCardIsland(
+                        type: .heartRate,
+                        value: todayMetrics.heartRate,
+                        subtitle: subtitle
+                    )
+                }
+                
+                if todayMetrics.sleepHours > 0 {
+                    HealthMetricCardIsland(
+                        type: .sleep,
+                        value: todayMetrics.sleepHours,
+                        subtitle: nil
+                    )
+                }
+                
+                if filteredActivityWorkouts.isEmpty {
+                    EmptyStateView(
+                        icon: "figure.run",
+                        title: selectedCardioType == "All" ? "No Activity Workouts" : "No \(selectedCardioType) Workouts",
+                        message: selectedCardioType == "All" ?
+                            "Start a workout and sync Apple Health to see it here" :
+                            "Try a different filter to view more workouts"
+                    )
+                    .padding(.vertical, 30)
+                } else {
+                    HStack {
+                        Text(selectedCardioType == "All" ? "Recent Workouts" : "\(selectedCardioType) Workouts")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(contextAccentColor)
+                        
+                        Spacer()
+                        
+                        Text("\(filteredActivityWorkouts.count)")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
+                    
+                    ForEach(filteredActivityWorkouts) { workout in
+                        CardioWorkoutCard(workout: workout)
+                    }
+                }
             }
         }
     }
     
-    // Helper to check if we have health data to show
-    private var hasHealthData: Bool {
-        guard healthViewModel.isHealthEnabled && healthViewModel.isAuthorized else { return false }
-        return healthViewModel.todayMetrics.steps > 0 ||
-               healthViewModel.todayMetrics.heartRate > 0 ||
-               healthViewModel.todayMetrics.sleepHours > 0 ||
-               !healthViewModel.todayWorkouts.isEmpty ||
-               healthViewModel.trainingLoad.currentLoad > 0
+    private var filteredActivityWorkouts: [WorkoutSummary] {
+        guard selectedCardioType != "All" else { return healthViewModel.recentWorkouts }
+        return healthViewModel.recentWorkouts.filter(workoutMatchesSelectedType)
+    }
+    
+    private func workoutMatchesSelectedType(_ workout: WorkoutSummary) -> Bool {
+        switch selectedCardioType {
+        case "Run":
+            return workout.activityName == "Run"
+        case "Walk":
+            return workout.activityName == "Walk"
+        case "Cycle":
+            return workout.activityName == "Cycle"
+        case "Swim":
+            return workout.activityName == "Swim"
+        case "HIIT":
+            return workout.activityName == "HIIT"
+        default:
+            return true
+        }
     }
     
     // Build an integrated feed mixing health and exercise data
@@ -864,48 +865,140 @@ struct ProgressView: View {
                 // Strength: Show progress chart only (Training Load accessible via badge)
                 progressChartContent
                 
-            case .cardio:
-                // Cardio: Show a cardio-specific summary (weekly stats)
-                cardioWeeklyChart
-                
-            case .health:
-                // Health: No chart, metrics shown in feed
-                EmptyView()
+            case .activity:
+                // Activity: Rings + weekly summary
+                activityOverviewChart
             }
         }
     }
     
-    // MARK: - Cardio Weekly Chart
-    private var cardioWeeklyChart: some View {
+    // MARK: - Activity Overview
+    private var activityOverviewChart: some View {
         VStack(alignment: .leading, spacing: 12) {
-            let workouts = healthViewModel.recentWorkouts
-            let totalDuration = workouts.reduce(0) { $0 + $1.duration }
-            let totalCalories = workouts.reduce(0) { $0 + $1.calories }
-            
-            // Weekly summary stats
-            HStack(spacing: 16) {
-                CardioStatPill(
-                    icon: "figure.run",
-                    value: "\(workouts.count)",
-                    label: "workouts",
-                    color: DashboardContext.cardio.color
-                )
+            if healthViewModel.isAuthorized {
+                let rings = healthViewModel.activityRings
+                let workouts = filteredActivityWorkouts
+                let totalDuration = workouts.reduce(0) { $0 + $1.duration }
+                let totalCalories = workouts.reduce(0) { $0 + $1.calories }
                 
-                CardioStatPill(
-                    icon: "clock",
-                    value: formatMinutes(totalDuration / 60),
-                    label: "total",
-                    color: DashboardContext.cardio.color
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 16) {
+                        if healthViewModel.showActivityRings {
+                            Button {
+                                showActivityPopup = true
+                            } label: {
+                                ActivityRingsView(
+                                    data: rings,
+                                    size: 96,
+                                    lineWidth: 11,
+                                    showLabels: false
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        
+                        VStack(alignment: .leading, spacing: 8) {
+                            HealthMetricRow(
+                                label: "Move",
+                                value: "\(Int(rings.moveCalories))",
+                                unit: "cal",
+                                color: Color(hex: "FF2D55")
+                            )
+                            
+                            HealthMetricRow(
+                                label: "Exercise",
+                                value: "\(Int(rings.exerciseMinutes))",
+                                unit: "min",
+                                color: Color(hex: "32D74B")
+                            )
+                            
+                            HealthMetricRow(
+                                label: "Stand",
+                                value: "\(Int(rings.standHours))",
+                                unit: "hrs",
+                                color: Color(hex: "00D4FF")
+                            )
+                        }
+                        
+                        Spacer(minLength: 0)
+                    }
+                    
+                    HStack(spacing: 12) {
+                        CardioStatPill(
+                            icon: "figure.run",
+                            value: "\(workouts.count)",
+                            label: "workouts",
+                            color: DashboardContext.activity.color
+                        )
+                        
+                        CardioStatPill(
+                            icon: "clock",
+                            value: formatMinutes(totalDuration / 60),
+                            label: "total",
+                            color: DashboardContext.activity.color
+                        )
+                        
+                        CardioStatPill(
+                            icon: "flame",
+                            value: "\(Int(totalCalories))",
+                            label: "cal",
+                            color: DashboardContext.activity.color
+                        )
+                    }
+                }
+                .padding(16)
+                .background(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(.ultraThinMaterial)
                 )
-                
-                CardioStatPill(
-                    icon: "flame",
-                    value: "\(Int(totalCalories))",
-                    label: "cal",
-                    color: DashboardContext.cardio.color
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(contextAccentColor.opacity(0.2), lineWidth: 1)
+                )
+                .padding(.vertical, 8)
+            } else {
+                VStack(spacing: 12) {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 28, weight: .medium))
+                        .foregroundColor(contextAccentColor)
+                    
+                    Text("Connect Apple Health")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(.primary)
+                    
+                    Text("Enable Apple Health to see activity rings and cardio summary")
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                    
+                    Button {
+                        Task {
+                            await healthViewModel.requestAuthorization()
+                        }
+                    } label: {
+                        Text("Connect")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 9)
+                            .background(
+                                Capsule()
+                                    .fill(contextAccentColor)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+                .frame(maxWidth: .infinity, minHeight: 220)
+                .padding(.vertical, 16)
+                .background(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(contextAccentColor.opacity(0.15), lineWidth: 1)
                 )
             }
-            .padding(.vertical, 16)
         }
     }
     
