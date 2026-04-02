@@ -57,6 +57,11 @@ struct AppRootView: View {
     
     @State private var selectedTab: Tab = .home
     @State private var showAddLogSheet = false
+    @State private var isKeyboardVisible = false
+    
+    private var shouldShowCenterAddButton: Bool {
+        !(selectedTab == .search && isKeyboardVisible)
+    }
     
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -94,7 +99,7 @@ struct AppRootView: View {
                     }
                     .tag(Tab.search)
             }
-            .tint(.primary)
+            .tint(.brandTeal)
             .onChange(of: selectedTab) { oldValue, newValue in
                 // If spacer tab is somehow selected, revert to previous
                 if newValue == .spacer {
@@ -102,8 +107,18 @@ struct AppRootView: View {
                 }
             }
             
-            // Custom center add button - positioned to look like part of tab bar
-            centerAddButton
+            // Hide while typing in Search so it does not float above the keyboard.
+            if shouldShowCenterAddButton {
+                centerAddButton
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: shouldShowCenterAddButton)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            isKeyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            isKeyboardVisible = false
         }
         .onAppear {
             let appearance = UITabBarAppearance()
