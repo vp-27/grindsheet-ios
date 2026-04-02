@@ -113,11 +113,14 @@ struct SearchView: View {
                             exerciseResultRow(exercise)
                         }
                         .buttonStyle(.plain)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                     }
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .themeBackground(.brandTeal)
     }
@@ -125,38 +128,119 @@ struct SearchView: View {
     private func exerciseResultRow(_ exercise: Exercise) -> some View {
         let color = categoryColor(for: exercise.categoryId)
         let category = appViewModel.categories.first(where: { $0.id == exercise.categoryId })
-        let latestLog = appViewModel.exerciseLogs
-            .filter { $0.exerciseId == exercise.id }
-            .sorted { $0.timestamp > $1.timestamp }
-            .first
+        let logs = logsForExercise(exercise.id)
+        let latestLog = logs.first
+        let miniChartData = Array(logs.prefix(5).reversed().map { $0.weight })
+        let latestNote = latestNoteForExercise(logs)
 
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(exercise.name)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(color)
+        return VStack(alignment: .leading, spacing: 0) {
+            if let latestLog {
+                ExerciseCardIsland(
+                    exerciseName: exercise.name,
+                    weight: latestLog.weight,
+                    categoryColor: color,
+                    percentGain: percentGainForExercise(logs),
+                    isPR: isPersonalRecord(logs),
+                    timestamp: latestLog.timestamp,
+                    miniChartData: miniChartData.count > 1 ? miniChartData : nil
+                )
+            } else {
+                VStack(spacing: 0) {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(exercise.name)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(color)
+                                .lineLimit(2)
 
-                if let category {
-                    Text(category.name)
-                        .font(.system(size: 12))
-                        .foregroundColor(color.opacity(0.8))
-                }
+                            VStack(alignment: .leading, spacing: 2) {
+                                if let category {
+                                    Text(category.name)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(.secondary)
+                                }
 
-                if let latestLog {
-                    Text("Last: \(latestLog.weight.formatted()) lbs")
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
+                                Text("No logs yet")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+
+                        Spacer(minLength: 8)
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(color.opacity(0.6))
+                    }
+                    .padding(.vertical, 14)
+                    .padding(.horizontal, 16)
+
+                    Divider()
+                        .padding(.leading, 16)
                 }
             }
 
-            Spacer()
-
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary.opacity(0.5))
+            if let latestNote {
+                Text(latestNote)
+                    .font(.system(size: 14))
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color(UIColor.tertiarySystemFill))
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+            }
         }
-        .padding(.vertical, 3)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(.regularMaterial)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(color.opacity(0.14), lineWidth: 1)
+        )
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
         .contentShape(Rectangle())
+    }
+
+    private func logsForExercise(_ exerciseId: UUID) -> [ExerciseLog] {
+        appViewModel.exerciseLogs
+            .filter { $0.exerciseId == exerciseId }
+            .sorted { $0.timestamp > $1.timestamp }
+    }
+
+    private func percentGainForExercise(_ logs: [ExerciseLog]) -> Double? {
+        guard logs.count >= 2 else { return nil }
+
+        let currentWeight = logs[0].weight
+        let previousWeight = logs[1].weight
+        guard previousWeight > 0 else { return nil }
+
+        return ((currentWeight - previousWeight) / previousWeight) * 100
+    }
+
+    private func isPersonalRecord(_ logs: [ExerciseLog]) -> Bool {
+        guard logs.count >= 2 else { return false }
+
+        let currentWeight = logs[0].weight
+        let previousWeight = logs[1].weight
+        let personalRecord = logs.map(\.weight).max() ?? currentWeight
+
+        return currentWeight == personalRecord && currentWeight > previousWeight
+    }
+
+    private func latestNoteForExercise(_ logs: [ExerciseLog]) -> String? {
+        guard let rawNote = logs.first?.note?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !rawNote.isEmpty else {
+            return nil
+        }
+
+        return rawNote
     }
 
     private func categoryColor(for categoryId: UUID) -> Color {
