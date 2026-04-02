@@ -409,42 +409,54 @@ struct ProgressView: View {
     // MARK: - Category Filter Bar (for mega island)
     private var categoryFilterBar: some View {
         HStack(spacing: 10) {
-            // Context Dropdown Menu - Compact icon-based button
-            Menu {
-                ForEach(DashboardContext.allCases, id: \.self) { context in
-                    Button {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                            dashboardContext = context
-                            // Reset filters when switching context
-                            selectedCategoryId = nil
-                            selectedCardioType = "All"
-                            chartScrubData = nil
-                        }
-                    } label: {
-                        Label {
-                            Text(context.rawValue)
-                        } icon: {
-                            Image(systemName: context.icon)
-                        }
+            // Dynamic activity toggle (ring when connected)
+            Button {
+                let switchingToActivity = dashboardContext != .activity
+                
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                    dashboardContext = switchingToActivity ? .activity : .strength
+                    chartScrubData = nil
+                    
+                    if switchingToActivity {
+                        selectedCategoryId = nil
+                    } else {
+                        selectedCardioType = "All"
                     }
                 }
             } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: dashboardContext.icon)
-                        .font(.system(size: 15, weight: .semibold))
+                let isActivitySelected = dashboardContext == .activity
+                let activityAccent = Color(hex: "FF2D55")
+                
+                ZStack {
+                    Circle()
+                        .fill(isActivitySelected ? activityAccent.opacity(0.18) : Color(UIColor.tertiarySystemFill))
                     
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .bold))
+                    if healthViewModel.isHealthEnabled && healthViewModel.isAuthorized {
+                        ActivityRingsView(
+                            data: healthViewModel.activityRings,
+                            size: 30,
+                            lineWidth: 3,
+                            showLabels: false
+                        )
+                    } else {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(isActivitySelected ? activityAccent : .secondary)
+                    }
                 }
-                .foregroundColor(contextAccentColor)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(
-                    Capsule()
-                        .fill(contextAccentColor.opacity(0.15))
+                .frame(width: 38, height: 38)
+                .overlay(
+                    Circle()
+                        .stroke(
+                            isActivitySelected ? activityAccent.opacity(0.6) : Color(UIColor.separator).opacity(0.35),
+                            lineWidth: 1
+                        )
                 )
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Activity mode")
+            .accessibilityValue(dashboardContext == .activity ? "Selected" : "Not selected")
+            .accessibilityHint("Tap to toggle between strength and activity")
             
             // Divider
             Rectangle()
