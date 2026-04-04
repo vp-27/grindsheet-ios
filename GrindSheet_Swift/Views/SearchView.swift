@@ -5,10 +5,19 @@ struct SearchView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var healthViewModel: HealthViewModel
 
-    @State private var query: String = ""
+    @SceneStorage("search.query") private var query: String = ""
+    @AppStorage("search.recentQueries") private var recentQueriesStorage: String = ""
+    @AppStorage("search.queryHistory") private var queryHistoryStorage: String = ""
     @State private var showProfileSheet = false
     @State private var isSearchPresented = false
     @State private var selectedExerciseForSheet: Exercise?
+
+    private struct FrequentLoggedItem: Identifiable {
+        let exercise: Exercise
+        let count: Int
+
+        var id: UUID { exercise.id }
+    }
 
     private var normalizedQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -22,6 +31,88 @@ struct SearchView: View {
             return exercise.name.lowercased().contains(normalizedQuery)
                 || categoryName.lowercased().contains(normalizedQuery)
                 || (exercise.description?.lowercased().contains(normalizedQuery) ?? false)
+        }
+    }
+
+    private var recentQueries: [String] {
+        recentQueriesStorage
+            .split(separator: "\n")
+            .map(String.init)
+            .filter { !$0.isEmpty }
+    }
+
+    private var queryHistory: [String] {
+        queryHistoryStorage
+            .split(separator: "\n")
+            .map(String.init)
+            .filter { !$0.isEmpty }
+    }
+
+    private var frequentlySearched: [(query: String, count: Int)] {
+        let counts = queryHistory.reduce(into: [String: Int]()) { partialResult, item in
+            partialResult[item, default: 0] += 1
+        }
+
+        return counts
+            .map { (query: $0.key, count: $0.value) }
+            .sorted {
+                if $0.count == $1.count {
+                    return $0.query < $1.query
+                }
+                return $0.count > $1.count
+            }
+            .prefix(3)
+            .map { $0 }
+    }
+
+    private var recentExercises: [Exercise] {
+        let recentIds = appViewModel.exerciseLogs
+            .sorted { $0.timestamp > $1.timestamp }
+            .map { $0.exerciseId }
+
+        var seen = Set<UUID>()
+        var results: [Exercise] = []
+
+        for id in recentIds where !seen.contains(id) {
+            if let exercise = appViewModel.exercises.first(where: { $0.id == id }) {
+                results.append(exercise)
+                seen.insert(id)
+            }
+
+            if results.count >= 6 {
+                break
+            }
+        }
+
+        return results
+    }
+
+    private var frequentlyLoggedExercises: [FrequentLoggedItem] {
+        let grouped = Dictionary(grouping: appViewModel.exerciseLogs, by: { $0.exerciseId })
+
+        let items = grouped.compactMap { exerciseId, logs -> FrequentLoggedItem? in
+            guard let exercise = appViewModel.exercises.first(where: { $0.id == exerciseId }) else {
+                return nil
+            }
+            return FrequentLoggedItem(exercise: exercise, count: logs.count)
+        }
+
+        return items
+            .sorted {
+                if $0.count == $1.count {
+                    return $0.exercise.name < $1.exercise.name
+                }
+                return $0.count > $1.count
+            }
+            .prefix(3)
+            .map { $0 }
+    }
+
+    private var categoryQuickFilters: [(name: String, count: Int, color: Color)] {
+        appViewModel.categories.enumerated().compactMap { index, category in
+            let count = appViewModel.exercises.filter { $0.categoryId == category.id }.count
+            guard count > 0 else { return nil }
+            return (category.name, count, Color.categoryColor(for: index))
         }
     }
 
@@ -53,6 +144,9 @@ struct SearchView: View {
                     isSearchPresented = true
                 }
             }
+            .onSubmit(of: .search) {
+                saveRecentQuery(query)
+            }
             .sheet(isPresented: $showProfileSheet) {
                 ProfileView()
                     .environmentObject(authViewModel)
@@ -71,17 +165,141 @@ struct SearchView: View {
 
     private var emptySearchState: some View {
         List {
-            Section {
-                Label("Search exercises by name or category", systemImage: "magnifyingglass")
-                Label("Tap a result to open exercise details", systemImage: "arrow.up.right.square")
-            } header: {
-                Text("How Search Works")
+            if !frequentlySearched.isEmpty {
+                Section("Frequently Searched") {
+                    ForEach(frequentlySearched, id: \.query) { item in
+                        Button {
+                            query = item.query
+                            isSearchPresented = true
+                        } label: {
+                            HStack {
+                                Text(item.query)
+                                    .foregroundColor(.primary)
+
+                                Spacer()
+
+                                Text("\(item.count)x")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
 
-            Section {
+            if !frequentlyLoggedExercises.isEmpty {
+                Section("Frequently Logged") {
+                    ForEach(frequentlyLoggedExercises) { item in
+                        Button {
+                            selectedExerciseForSheet = item.exercise
+                        } label: {
+                            HStack {
+                                Text(item.exercise.name)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(categoryColor(for: item.exercise.categoryId))
+
+                                Spacer()
+
+                                Text("\(item.count)")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            if !recentQueries.isEmpty {
+                Section("Recent Searches") {
+                    ForEach(recentQueries, id: \.self) { item in
+                        HStack(spacing: 10) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .foregroundColor(.secondary)
+
+                            Text(item)
+                                .foregroundColor(.primary)
+
+                            Spacer()
+
+                            Button {
+                                removeRecentQuery(item)
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundColor(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            query = item
+                            isSearchPresented = true
+                        }
+                    }
+
+                    Button("Clear Search History") {
+                        recentQueriesStorage = ""
+                        queryHistoryStorage = ""
+                    }
+                    .foregroundColor(.red)
+                }
+            }
+
+            if !categoryQuickFilters.isEmpty {
+                Section("Browse Categories") {
+                    ForEach(Array(categoryQuickFilters.prefix(6)), id: \.name) { item in
+                        Button {
+                            query = item.name
+                            isSearchPresented = true
+                        } label: {
+                            HStack {
+                                Text(item.name)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(item.color)
+
+                                Spacer()
+
+                                Text("\(item.count)")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            if !recentExercises.isEmpty {
+                Section("Recently Logged") {
+                    ForEach(recentExercises) { exercise in
+                        Button {
+                            selectedExerciseForSheet = exercise
+                        } label: {
+                            HStack {
+                                Text(exercise.name)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(categoryColor(for: exercise.categoryId))
+
+                                Spacer()
+
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(.secondary.opacity(0.5))
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Section("How Search Works") {
+                Label("Type exercise name or category", systemImage: "magnifyingglass")
+                Label("Tap a result to open exercise details", systemImage: "arrow.up.right.square")
+            }
+
+            Section("Available Data") {
                 infoRow(title: "Exercises", value: "\(appViewModel.exercises.count)")
-            } header: {
-                Text("Available Data")
             }
         }
         .listStyle(.insetGrouped)
@@ -108,6 +326,7 @@ struct SearchView: View {
                         Button {
                             let impactFeedback = UIImpactFeedbackGenerator(style: .light)
                             impactFeedback.impactOccurred()
+                            saveRecentQuery(query)
                             selectedExerciseForSheet = exercise
                         } label: {
                             exerciseResultRow(exercise)
@@ -246,6 +465,26 @@ struct SearchView: View {
     private func categoryColor(for categoryId: UUID) -> Color {
         let index = appViewModel.categories.firstIndex(where: { $0.id == categoryId }) ?? 0
         return Color.categoryColor(for: index)
+    }
+
+    private func saveRecentQuery(_ rawQuery: String) {
+        let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        var updated = recentQueries.filter { $0.caseInsensitiveCompare(trimmed) != .orderedSame }
+        updated.insert(trimmed, at: 0)
+        updated = Array(updated.prefix(8))
+        recentQueriesStorage = updated.joined(separator: "\n")
+
+        var history = queryHistory
+        history.append(trimmed)
+        history = Array(history.suffix(100))
+        queryHistoryStorage = history.joined(separator: "\n")
+    }
+
+    private func removeRecentQuery(_ item: String) {
+        let updated = recentQueries.filter { $0 != item }
+        recentQueriesStorage = updated.joined(separator: "\n")
     }
 
     private func infoRow(title: String, value: String) -> some View {
