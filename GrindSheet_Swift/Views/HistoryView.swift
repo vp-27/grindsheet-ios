@@ -49,7 +49,6 @@ struct HistoryView: View {
     @EnvironmentObject var healthViewModel: HealthViewModel
     
     @State private var searchQuery: String = ""
-    @State private var selectedCategory: UUID? = nil
     @State private var sortOrder: SortOrder = .newest
     @State private var workoutTypeFilter: WorkoutTypeFilter = .all
     @State private var isStreakCalendarExpanded: Bool = true
@@ -104,44 +103,6 @@ struct HistoryView: View {
         return grindSheetDates.union(healthViewModel.workoutDatesForStreak)
     }
     
-    // Filtered and grouped logs (legacy - for strength-only view)
-    var groupedLogs: [(date: Date, logs: [ExerciseLog])] {
-        var filtered = appViewModel.exerciseLogs
-        
-        // Search filter
-        if !searchQuery.isEmpty {
-            let query = searchQuery.lowercased()
-            filtered = filtered.filter { log in
-                let exerciseName = appViewModel.getExerciseName(id: log.exerciseId).lowercased()
-                let categoryName = getCategoryName(for: log.exerciseId).lowercased()
-                let note = log.note?.lowercased() ?? ""
-                return exerciseName.contains(query) || categoryName.contains(query) || note.contains(query)
-            }
-        }
-        
-        // Category filter
-        if let categoryId = selectedCategory {
-            let categoryExercises = appViewModel.exercises.filter { $0.categoryId == categoryId }.map { $0.id }
-            filtered = filtered.filter { categoryExercises.contains($0.exerciseId) }
-        }
-        
-        // Sort
-        filtered.sort { log1, log2 in
-            sortOrder == .newest ? log1.timestamp > log2.timestamp : log1.timestamp < log2.timestamp
-        }
-        
-        // Group by date
-        let grouped = Dictionary(grouping: filtered) { log in
-            Calendar.current.startOfDay(for: log.timestamp)
-        }
-        
-        let sortedDates = grouped.keys.sorted { sortOrder == .newest ? $0 > $1 : $0 < $1 }
-        
-        return sortedDates.map { date in
-            (date, grouped[date]!)
-        }
-    }
-    
     // Unified history (combines ExerciseLogs + HealthKit Workouts)
     var unifiedGroupedHistory: [(date: Date, items: [UnifiedHistoryItem])] {
         let calendar = Calendar.current
@@ -167,12 +128,6 @@ struct HistoryView: View {
                     let note = log.note?.lowercased() ?? ""
                     return exerciseName.contains(query) || categoryName.contains(query) || note.contains(query)
                 }
-            }
-            
-            // Category filter (only applies to strength)
-            if let categoryId = selectedCategory {
-                let categoryExercises = appViewModel.exercises.filter { $0.categoryId == categoryId }.map { $0.id }
-                filteredLogs = filteredLogs.filter { categoryExercises.contains($0.exerciseId) }
             }
             
             allItems.append(contentsOf: filteredLogs.map { .exerciseLog($0) })
@@ -251,7 +206,7 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle("History")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -338,7 +293,6 @@ struct HistoryView: View {
                 action: {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                         searchQuery = ""
-                        selectedCategory = nil
                         selectedDate = nil
                         workoutTypeFilter = .all
                     }
@@ -350,87 +304,24 @@ struct HistoryView: View {
         }
     }
     
-    // MARK: - Category Filter Bar
-    private var categoryFilterBar: some View {
-        let categoryItems: [ScrollableSegmentPicker<UUID>.SegmentItem] = appViewModel.categories.enumerated().map { index, category in
-            ScrollableSegmentPicker<UUID>.SegmentItem(
-                id: category.id,
-                title: category.name,
-                color: Color.categoryColor(for: index)
-            )
+    private var streakCalendarStatusText: String {
+        if streakInfo.hasLoggedToday {
+            return "Logged today. Tap a highlighted day to filter."
         }
-        
-        return ScrollableSegmentPicker<UUID>(
-            items: categoryItems,
-            selection: $selectedCategory,
-            showAllOption: true,
-            allOptionTitle: "All"
-        )
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        if streakInfo.streak > 0 {
+            return "Log today to keep your \(streakInfo.streak)-day streak alive."
+        }
+        return "Tap a highlighted day to focus your timeline."
     }
     
-    // MARK: - History List (Legacy - Native iOS List with Swipe Actions)
-    private var historyListView: some View {
-        List {
-            Section {
-                categoryFilterBar
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-            }
-            
-            ForEach(groupedLogs, id: \.date) { group in
-                Section {
-                    ForEach(group.logs) { log in
-                        let color = getCategoryColor(for: log.exerciseId)
-                        let exerciseName = appViewModel.getExerciseName(id: log.exerciseId)
-                        let exercise = getExercise(for: log.exerciseId)
-                        
-                        HistoryLogRow(
-                            log: log,
-                            exerciseName: exerciseName,
-                            categoryColor: color,
-                            exercise: exercise
-                        )
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                logToDelete = log
-                                showDeleteConfirmation = true
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                        }
-                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                            Button {
-                                editingLog = log
-                            } label: {
-                                Label("Edit", systemImage: "pencil")
-                            }
-                            .tint(color)
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            editingLog = log
-                        }
-                    }
-                } header: {
-                    HStack {
-                        Text(group.date.formattedRelative())
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.primary)
-                            .textCase(nil)
-                        
-                        Spacer()
-                        
-                        Text("\(group.logs.count) workout\(group.logs.count != 1 ? "s" : "")")
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.vertical, 4)
-                }
-            }
+    private var streakCalendarStatusColor: Color {
+        if streakInfo.hasLoggedToday {
+            return .green
         }
-        .listStyle(.insetGrouped)
+        if streakInfo.streak > 0 {
+            return .orange
+        }
+        return .secondary
     }
     
     // MARK: - Unified History List (with Streak Calendar)
@@ -443,7 +334,7 @@ struct HistoryView: View {
                     .listRowBackground(Color.clear)
             }
             
-            // Filter Section (combined workout type + optional category)
+            // Filter Section
             Section {
                 VStack(spacing: 12) {
                     // Date filter indicator (when filtering by date)
@@ -480,22 +371,6 @@ struct HistoryView: View {
                     
                     // Workout Type Filter (All / Strength / Cardio)
                     workoutTypeFilterBar
-                    
-                    // Category filter (only when Strength or All is selected)
-                    if workoutTypeFilter == .strength {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Filter by Category")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.secondary)
-                                .padding(.leading, 16)
-                            
-                            categoryFilterBar
-                        }
-                        .transition(.asymmetric(
-                            insertion: .scale(scale: 0.95, anchor: .top).combined(with: .opacity),
-                            removal: .scale(scale: 0.95, anchor: .top).combined(with: .opacity)
-                        ))
-                    }
                 }
                 .animation(.spring(response: 0.35, dampingFraction: 0.8), value: workoutTypeFilter)
                 .animation(.spring(response: 0.35, dampingFraction: 0.8), value: selectedDate)
@@ -585,7 +460,6 @@ struct HistoryView: View {
                         Button {
                             withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                                 searchQuery = ""
-                                selectedCategory = nil
                                 selectedDate = nil
                                 workoutTypeFilter = .all
                             }
@@ -613,70 +487,35 @@ struct HistoryView: View {
     
     // MARK: - Streak Calendar Header
     private var streakCalendarHeader: some View {
-        VStack(spacing: 12) {
-            // Streak summary + collapse toggle
+        VStack(spacing: 10) {
             Button {
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                     isStreakCalendarExpanded.toggle()
                 }
             } label: {
                 HStack(spacing: 12) {
-                    // Flame icon
-                    ZStack {
-                        if streakInfo.streak > 0 && streakInfo.hasLoggedToday {
-                            Image(systemName: "flame.fill")
-                                .font(.system(size: 28))
-                                .foregroundStyle(
-                                    LinearGradient(colors: [.orange, .red], startPoint: .bottom, endPoint: .top)
-                                )
-                                .blur(radius: 8)
-                                .opacity(0.5)
-                        }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Streak Calendar")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundColor(.primary)
                         
-                        Image(systemName: "flame.fill")
-                            .font(.system(size: 24))
-                            .foregroundStyle(
-                                streakInfo.streak > 0 && streakInfo.hasLoggedToday ?
-                                LinearGradient(colors: [.orange, .red], startPoint: .bottom, endPoint: .top) :
-                                LinearGradient(colors: [.gray.opacity(0.5), .gray], startPoint: .bottom, endPoint: .top)
-                            )
-                    }
-                    
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("\(streakInfo.streak)")
-                                .font(.system(size: 28, weight: .bold, design: .rounded))
-                                .foregroundColor(streakInfo.streak > 0 && streakInfo.hasLoggedToday ? .primary : .secondary)
-                            
-                            Text("Day Streak")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundColor(.secondary)
-                        }
-                        
-                        if streakInfo.hasLoggedToday {
-                            Text("You've logged today!")
-                                .font(.system(size: 12))
-                                .foregroundColor(.green)
-                        } else if streakInfo.streak > 0 {
-                            Text("Log today to keep your streak!")
-                                .font(.system(size: 12))
-                                .foregroundColor(.orange)
-                        }
+                        Text(streakCalendarStatusText)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(streakCalendarStatusColor)
+                            .lineLimit(2)
                     }
                     
                     Spacer()
                     
-                    Image(systemName: isStreakCalendarExpanded ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.secondary)
+                    Image(systemName: isStreakCalendarExpanded ? "chevron.up.circle.fill" : "chevron.down.circle.fill")
+                        .font(.system(size: 24))
+                        .foregroundStyle(.secondary, Color(UIColor.tertiarySystemFill))
                 }
-                .padding(16)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(.regularMaterial)
-                )
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
             }
             .buttonStyle(.plain)
+            .glassCard(cornerRadius: 18)
             
             // Collapsible calendar
             if isStreakCalendarExpanded {
@@ -695,42 +534,25 @@ struct HistoryView: View {
     
     // MARK: - Workout Type Filter Bar
     private var workoutTypeFilterBar: some View {
-        HStack(spacing: 8) {
-            ForEach(WorkoutTypeFilter.allCases, id: \.self) { filter in
-                Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                        workoutTypeFilter = filter
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: filter.icon)
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(filter.rawValue)
-                            .font(.system(size: 14, weight: .semibold))
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(
-                        Capsule()
-                            .fill(workoutTypeFilter == filter ? filterColor(for: filter) : Color(UIColor.tertiarySystemFill))
-                    )
-                    .foregroundColor(workoutTypeFilter == filter ? .white : .primary)
-                }
-                .buttonStyle(.plain)
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Workout Type")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(.secondary)
             
-            Spacer()
+            Picker("Workout Type", selection: $workoutTypeFilter) {
+                ForEach(WorkoutTypeFilter.allCases, id: \.self) { filter in
+                    Text(filter.rawValue).tag(filter)
+                }
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: workoutTypeFilter) { _, _ in
+                let selectionHaptic = UISelectionFeedbackGenerator()
+                selectionHaptic.selectionChanged()
+            }
         }
-        .padding(.vertical, 8)
+        .padding(14)
+        .glassCard(cornerRadius: 16)
         .padding(.horizontal, 16)
-    }
-    
-    private func filterColor(for filter: WorkoutTypeFilter) -> Color {
-        switch filter {
-        case .all: return .accentColor
-        case .strength: return Color(hex: "FF9500")  // Orange for strength
-        case .cardio: return Color(hex: "32D74B")    // Apple Workout green
-        }
     }
 }
 
