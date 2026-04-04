@@ -51,9 +51,8 @@ struct HistoryView: View {
     @State private var searchQuery: String = ""
     @State private var sortOrder: SortOrder = .newest
     @State private var workoutTypeFilter: WorkoutTypeFilter = .all
-    @State private var isStreakCalendarExpanded: Bool = true
+    @State private var isStreakCalendarExpanded: Bool = false
     @State private var selectedDate: Date? = nil  // For filtering by specific date from calendar
-    @State private var showProfileSheet = false
     
     // Edit sheet state
     @State private var editingLog: ExerciseLog? = nil
@@ -207,17 +206,6 @@ struct HistoryView: View {
             }
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showProfileSheet = true
-                    } label: {
-                        Image(systemName: "person.crop.circle")
-                            .font(.system(size: 20, weight: .semibold))
-                    }
-                    .accessibilityLabel("Open profile")
-                }
-            }
             .refreshable {
                 if let userId = authViewModel.user?.id {
                     await appViewModel.fetchLogs(userId: userId)
@@ -239,12 +227,6 @@ struct HistoryView: View {
                 )
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
-            }
-            .sheet(isPresented: $showProfileSheet) {
-                ProfileView()
-                    .environmentObject(authViewModel)
-                    .environmentObject(appViewModel)
-                    .environmentObject(healthViewModel)
             }
             .alert("Delete Log", isPresented: $showDeleteConfirmation) {
                 Button("Cancel", role: .cancel) {
@@ -304,33 +286,13 @@ struct HistoryView: View {
         }
     }
     
-    private var streakCalendarStatusText: String {
-        if streakInfo.hasLoggedToday {
-            return "Logged today. Tap a highlighted day to filter."
-        }
-        if streakInfo.streak > 0 {
-            return "Log today to keep your \(streakInfo.streak)-day streak alive."
-        }
-        return "Tap a highlighted day to focus your timeline."
-    }
-    
-    private var streakCalendarStatusColor: Color {
-        if streakInfo.hasLoggedToday {
-            return .green
-        }
-        if streakInfo.streak > 0 {
-            return .orange
-        }
-        return .secondary
-    }
-    
     // MARK: - Unified History List (with Streak Calendar)
     private var unifiedHistoryListView: some View {
         List {
             // Streak Calendar Section (collapsible)
             Section {
                 streakCalendarHeader
-                    .listRowInsets(EdgeInsets())
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     .listRowBackground(Color.clear)
             }
             
@@ -362,11 +324,7 @@ struct HistoryView: View {
                             .buttonStyle(.plain)
                         }
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color.accentColor.opacity(0.12))
-                        )
+                        .padding(.vertical, 4)
                     }
                     
                     // Workout Type Filter (All / Strength / Cardio)
@@ -374,7 +332,7 @@ struct HistoryView: View {
                 }
                 .animation(.spring(response: 0.35, dampingFraction: 0.8), value: workoutTypeFilter)
                 .animation(.spring(response: 0.35, dampingFraction: 0.8), value: selectedDate)
-                .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 12, trailing: 0))
+                .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 8, trailing: 0))
                 .listRowBackground(Color.clear)
             }
             
@@ -487,35 +445,34 @@ struct HistoryView: View {
     
     // MARK: - Streak Calendar Header
     private var streakCalendarHeader: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             Button {
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                     isStreakCalendarExpanded.toggle()
                 }
             } label: {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
+                    
+                    VStack(alignment: .leading, spacing: 1) {
                         Text("Streak Calendar")
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundColor(.primary)
-                        
-                        Text(streakCalendarStatusText)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(streakCalendarStatusColor)
-                            .lineLimit(2)
+                        Text("Tap to \(isStreakCalendarExpanded ? "hide" : "show")")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(.secondary)
                     }
                     
                     Spacer()
                     
-                    Image(systemName: isStreakCalendarExpanded ? "chevron.up.circle.fill" : "chevron.down.circle.fill")
-                        .font(.system(size: 24))
-                        .foregroundStyle(.secondary, Color(UIColor.tertiarySystemFill))
+                    Image(systemName: isStreakCalendarExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.secondary)
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 14)
+                .padding(.vertical, 6)
             }
             .buttonStyle(.plain)
-            .glassCard(cornerRadius: 18)
             
             // Collapsible calendar
             if isStreakCalendarExpanded {
@@ -529,29 +486,21 @@ struct HistoryView: View {
                 ))
             }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 2)
     }
     
     // MARK: - Workout Type Filter Bar
     private var workoutTypeFilterBar: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Workout Type")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(.secondary)
-            
-            Picker("Workout Type", selection: $workoutTypeFilter) {
-                ForEach(WorkoutTypeFilter.allCases, id: \.self) { filter in
-                    Text(filter.rawValue).tag(filter)
-                }
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: workoutTypeFilter) { _, _ in
-                let selectionHaptic = UISelectionFeedbackGenerator()
-                selectionHaptic.selectionChanged()
+        Picker("Workout Type", selection: $workoutTypeFilter) {
+            ForEach(WorkoutTypeFilter.allCases, id: \.self) { filter in
+                Text(filter.rawValue).tag(filter)
             }
         }
-        .padding(14)
-        .glassCard(cornerRadius: 16)
+        .pickerStyle(.segmented)
+        .onChange(of: workoutTypeFilter) { _, _ in
+            let selectionHaptic = UISelectionFeedbackGenerator()
+            selectionHaptic.selectionChanged()
+        }
         .padding(.horizontal, 16)
     }
 }
