@@ -206,6 +206,45 @@ struct HistoryView: View {
             }
             .navigationTitle("History")
             .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        let haptic = UIImpactFeedbackGenerator(style: .light)
+                        haptic.impactOccurred()
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                            isStreakCalendarExpanded.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "flame.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(
+                                    streakInfo.streak > 0 && streakInfo.hasLoggedToday ?
+                                    LinearGradient(colors: [.orange, .red], startPoint: .bottom, endPoint: .top) :
+                                    LinearGradient(colors: [.secondary], startPoint: .bottom, endPoint: .top)
+                                )
+                            Image(systemName: "calendar")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(.primary)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            Capsule()
+                                .fill(Color(UIColor.tertiarySystemFill))
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isStreakCalendarExpanded ? "Hide streak calendar" : "Show streak calendar")
+                    .accessibilityHint("Toggles the streak calendar in history")
+                }
+            }
+            .onAppear {
+                applyPendingCalendarExpansionIfNeeded()
+            }
+            .onChange(of: appViewModel.shouldExpandHistoryCalendar) { _, _ in
+                applyPendingCalendarExpansionIfNeeded()
+            }
             .refreshable {
                 if let userId = authViewModel.user?.id {
                     await appViewModel.fetchLogs(userId: userId)
@@ -289,11 +328,16 @@ struct HistoryView: View {
     // MARK: - Unified History List (with Streak Calendar)
     private var unifiedHistoryListView: some View {
         List {
-            // Streak Calendar Section (collapsible)
-            Section {
-                streakCalendarHeader
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            // Streak calendar is fully controlled by the nav-bar toggle for a denser top section.
+            if isStreakCalendarExpanded {
+                Section {
+                    StreakMiniCalendar(
+                        workoutDates: allWorkoutDates,
+                        selectedDate: $selectedDate
+                    )
+                    .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 4, trailing: 0))
                     .listRowBackground(Color.clear)
+                }
             }
             
             // Filter Section
@@ -442,51 +486,15 @@ struct HistoryView: View {
         }
         .listStyle(.insetGrouped)
     }
-    
-    // MARK: - Streak Calendar Header
-    private var streakCalendarHeader: some View {
-        VStack(spacing: 6) {
-            Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                    isStreakCalendarExpanded.toggle()
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
-                    
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Streak Calendar")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(.primary)
-                        Text("Tap to \(isStreakCalendarExpanded ? "hide" : "show")")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
-                    
-                    Spacer()
-                    
-                    Image(systemName: isStreakCalendarExpanded ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
-            }
-            .buttonStyle(.plain)
-            
-            // Collapsible calendar
-            if isStreakCalendarExpanded {
-                StreakMiniCalendar(
-                    workoutDates: allWorkoutDates, 
-                    selectedDate: $selectedDate
-                )
-                .transition(.asymmetric(
-                    insertion: .scale(scale: 0.95, anchor: .top).combined(with: .opacity),
-                    removal: .scale(scale: 0.95, anchor: .top).combined(with: .opacity)
-                ))
-            }
+
+    private func applyPendingCalendarExpansionIfNeeded() {
+        guard appViewModel.shouldExpandHistoryCalendar else { return }
+
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+            isStreakCalendarExpanded = true
         }
-        .padding(.vertical, 2)
+
+        appViewModel.shouldExpandHistoryCalendar = false
     }
     
     // MARK: - Workout Type Filter Bar

@@ -6,6 +6,7 @@ class AppViewModel: ObservableObject {
     @Published var categories: [Category] = []
     @Published var exercises: [Exercise] = []
     @Published var exerciseLogs: [ExerciseLog] = []
+    @Published var shouldExpandHistoryCalendar = false
     @Published var isLoading = false
     @Published var errorMessage: String?
     

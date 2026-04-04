@@ -298,6 +298,7 @@ struct ProgressView: View {
                 Button {
                     let haptic = UIImpactFeedbackGenerator(style: .medium)
                     haptic.impactOccurred()
+                    appViewModel.shouldExpandHistoryCalendar = true
                     selectedTab.wrappedValue = .history
                 } label: {
                     StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
