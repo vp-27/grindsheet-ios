@@ -241,56 +241,9 @@ struct ProgressView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
             }
-            .navigationTitle(headerTitle)
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    HStack(spacing: 8) {
-                        if healthViewModel.isHealthEnabled && healthViewModel.isAuthorized {
-                            if healthViewModel.showTrainingLoad && healthViewModel.trainingLoad.currentLoad > 0 {
-                                Button {
-                                    showTrainingLoadPopup = true
-                                } label: {
-                                    TrainingLoadIndicator(data: healthViewModel.trainingLoad)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        } else if !healthViewModel.isHealthEnabled || !healthViewModel.isAuthorized {
-                            Button {
-                                Task {
-                                    await healthViewModel.requestAuthorization()
-                                }
-                            } label: {
-                                Image(systemName: "heart.fill")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.white)
-                                    .frame(width: 28, height: 28)
-                                    .background(
-                                        Circle()
-                                            .fill(
-                                                LinearGradient(
-                                                    colors: [Color(hex: "FF2D55"), Color(hex: "FF6B6B")],
-                                                    startPoint: .topLeading,
-                                                    endPoint: .bottomTrailing
-                                                )
-                                            )
-                                    )
-                            }
-                        }
-                        
-                        Button {
-                            let haptic = UIImpactFeedbackGenerator(style: .medium)
-                            haptic.impactOccurred()
-                            appViewModel.shouldExpandHistoryCalendar = true
-                            selectedTab.wrappedValue = .history
-                        } label: {
-                            StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbar(.hidden, for: .navigationBar)
 
         }
     }
@@ -298,18 +251,55 @@ struct ProgressView: View {
     // MARK: - Header Section (Large title + Health indicators)
     private var headerSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Top row: Title (Buttons moved to topBarTrailing)
-            HStack {
+            // Top row: dynamic title + separate glass controls
+            HStack(alignment: .center, spacing: 10) {
                 Text(headerTitle)
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.system(size: 34, weight: .bold))
                     .foregroundColor(contextAccentColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                
-                Spacer()
+
+                Spacer(minLength: 8)
+
+                if healthViewModel.isHealthEnabled && healthViewModel.isAuthorized {
+                    if healthViewModel.showTrainingLoad && healthViewModel.trainingLoad.currentLoad > 0 {
+                        Button {
+                            showTrainingLoadPopup = true
+                        } label: {
+                            TrainingLoadIndicator(data: healthViewModel.trainingLoad)
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.capsule)
+                    }
+                } else {
+                    Button {
+                        Task {
+                            await healthViewModel.requestAuthorization()
+                        }
+                    } label: {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(Color(hex: "FF2D55"))
+                            .padding(.horizontal, 4)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.circle)
+                    .tint(Color(hex: "FF2D55"))
+                }
+
+                Button {
+                    let haptic = UIImpactFeedbackGenerator(style: .medium)
+                    haptic.impactOccurred()
+                    appViewModel.shouldExpandHistoryCalendar = true
+                    selectedTab.wrappedValue = .history
+                } label: {
+                    StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
             }
-            
-            // Bottom row: Subtitle metrics + Timeframe picker
+
+            // Bottom row: subtitle metrics + timeframe picker
             HStack(alignment: .center) {
                 // Context-aware subtitle
                 switch dashboardContext {
@@ -343,7 +333,7 @@ struct ProgressView: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 16)
+        .padding(.top, 10)
     }
     
     // Dynamic header title based on context and category selection
