@@ -3,7 +3,7 @@ import Auth
 
 enum Tab: Int {
     case home = 0
-    case analyze = 1
+    case compete = 1
     case spacer = 2  // Invisible spacer for center button
     case history = 3
     case search = 4
@@ -11,7 +11,7 @@ enum Tab: Int {
     var icon: String {
         switch self {
         case .home: return "house"
-        case .analyze: return "chart.xyaxis.line"
+        case .compete: return "trophy"
         case .spacer: return "circle.fill" // Invisible placeholder
         case .history: return "clock.arrow.circlepath"
         case .search: return "magnifyingglass"
@@ -21,7 +21,7 @@ enum Tab: Int {
     var selectedIcon: String {
         switch self {
         case .home: return "house.fill"
-        case .analyze: return "chart.xyaxis.line"
+        case .compete: return "trophy.fill"
         case .spacer: return "circle.fill"
         case .history: return "clock.arrow.circlepath"
         case .search: return "magnifyingglass"
@@ -31,7 +31,7 @@ enum Tab: Int {
     var label: String {
         switch self {
         case .home: return "Home"
-        case .analyze: return "Analyze"
+        case .compete: return "Compete"
         case .spacer: return ""
         case .history: return "History"
         case .search: return "Search"
@@ -74,11 +74,11 @@ struct AppRootView: View {
                     }
                     .tag(Tab.home)
                 
-                AnalyzeView()
+                CompeteView()
                     .tabItem {
-                        Label(Tab.analyze.label, systemImage: selectedTab == .analyze ? Tab.analyze.selectedIcon : Tab.analyze.icon)
+                        Label(Tab.compete.label, systemImage: selectedTab == .compete ? Tab.compete.selectedIcon : Tab.compete.icon)
                     }
-                    .tag(Tab.analyze)
+                    .tag(Tab.compete)
                 
                 // Invisible spacer tab - creates gap for custom button
                 Color.clear
