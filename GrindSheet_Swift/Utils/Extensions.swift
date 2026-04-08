@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Color Extensions
 extension Color {
@@ -169,6 +170,17 @@ extension View {
     /// Apply floating shadow
     func floatingShadow(color: Color = .black.opacity(0.1), radius: CGFloat = 12, y: CGFloat = 4) -> some View {
         self.shadow(color: color, radius: radius, x: 0, y: y)
+    }
+}
+
+// MARK: - Font Extensions
+extension Font {
+    /// Brand display title font with graceful fallback when Tiempos Text is unavailable.
+    static func brandTitle(size: CGFloat) -> Font {
+        if UIFont(name: "Tiempos Text", size: size) != nil {
+            return .custom("Tiempos Text", size: size)
+        }
+        return .system(size: size, weight: .bold)
     }
 }
 

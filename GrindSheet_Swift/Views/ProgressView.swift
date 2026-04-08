@@ -254,7 +254,7 @@ struct ProgressView: View {
             // Top row: dynamic title + separate glass controls
             HStack(alignment: .center, spacing: 10) {
                 Text(headerTitle)
-                    .font(.system(size: 34, weight: .bold))
+                    .font(.brandTitle(size: 34))
                     .foregroundColor(contextAccentColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)

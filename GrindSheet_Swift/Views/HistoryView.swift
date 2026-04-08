@@ -190,49 +190,66 @@ struct HistoryView: View {
     func getExercise(for exerciseId: UUID) -> Exercise? {
         appViewModel.exercises.first(where: { $0.id == exerciseId })
     }
+
+    private var historyHeader: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Text("History")
+                .font(.brandTitle(size: 34))
+                .foregroundColor(.brandTeal)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+
+            Spacer(minLength: 8)
+
+            Button {
+                let haptic = UIImpactFeedbackGenerator(style: .light)
+                haptic.impactOccurred()
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                    isStreakCalendarExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(
+                            streakInfo.streak > 0 && streakInfo.hasLoggedToday ?
+                            LinearGradient(colors: [.orange, .red], startPoint: .bottom, endPoint: .top) :
+                            LinearGradient(colors: [.secondary], startPoint: .bottom, endPoint: .top)
+                        )
+                    Image(systemName: "calendar")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.primary)
+                }
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
+            .accessibilityLabel(isStreakCalendarExpanded ? "Hide streak calendar" : "Show streak calendar")
+            .accessibilityHint("Toggles the streak calendar in history")
+        }
+    }
     
     var body: some View {
         NavigationStack {
-            Group {
-                if appViewModel.exerciseLogs.isEmpty && healthViewModel.recentWorkouts.isEmpty {
-                    emptyStateView
-                } else if unifiedGroupedHistory.isEmpty && selectedDate == nil && searchQuery.isEmpty {
-                    // Only show full noResultsView if there's genuinely no data (not just filtered out)
-                    noResultsView
-                } else {
-                    // Always show list view when we have data or active filters
-                    unifiedHistoryListView
-                }
-            }
-            .navigationTitle("History")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        let haptic = UIImpactFeedbackGenerator(style: .light)
-                        haptic.impactOccurred()
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
-                            isStreakCalendarExpanded.toggle()
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "flame.fill")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(
-                                    streakInfo.streak > 0 && streakInfo.hasLoggedToday ?
-                                    LinearGradient(colors: [.orange, .red], startPoint: .bottom, endPoint: .top) :
-                                    LinearGradient(colors: [.secondary], startPoint: .bottom, endPoint: .top)
-                                )
-                            Image(systemName: "calendar")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundColor(.primary)
-                        }
+            VStack(spacing: 0) {
+                historyHeader
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+                    .padding(.bottom, 6)
+
+                Group {
+                    if appViewModel.exerciseLogs.isEmpty && healthViewModel.recentWorkouts.isEmpty {
+                        emptyStateView
+                    } else if unifiedGroupedHistory.isEmpty && selectedDate == nil && searchQuery.isEmpty {
+                        // Only show full noResultsView if there's genuinely no data (not just filtered out)
+                        noResultsView
+                    } else {
+                        // Always show list view when we have data or active filters
+                        unifiedHistoryListView
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(isStreakCalendarExpanded ? "Hide streak calendar" : "Show streak calendar")
-                    .accessibilityHint("Toggles the streak calendar in history")
                 }
             }
+            .themeBackground(.brandTeal)
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 applyPendingCalendarExpansionIfNeeded()
             }
@@ -479,6 +496,8 @@ struct HistoryView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Color.clear)
     }
 
     private func applyPendingCalendarExpansionIfNeeded() {
