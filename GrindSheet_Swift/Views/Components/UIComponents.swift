@@ -251,16 +251,7 @@ struct StreakBadge: View {
                 .font(.system(size: 17, weight: .bold, design: .rounded))
                 .foregroundColor(streak > 0 && hasLoggedToday ? .orange : .secondary)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(
-            Capsule()
-                .fill(.ultraThinMaterial)
-        )
-        .overlay(
-            Capsule()
-                .strokeBorder(Color(UIColor.separator).opacity(0.3), lineWidth: 0.5)
-        )
+        .padding(.horizontal, 4)
     }
 }
 

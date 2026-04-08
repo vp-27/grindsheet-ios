@@ -241,6 +241,56 @@ struct ProgressView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
             }
+            .navigationTitle(headerTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    HStack(spacing: 8) {
+                        if healthViewModel.isHealthEnabled && healthViewModel.isAuthorized {
+                            if healthViewModel.showTrainingLoad && healthViewModel.trainingLoad.currentLoad > 0 {
+                                Button {
+                                    showTrainingLoadPopup = true
+                                } label: {
+                                    TrainingLoadIndicator(data: healthViewModel.trainingLoad)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        } else if !healthViewModel.isHealthEnabled || !healthViewModel.isAuthorized {
+                            Button {
+                                Task {
+                                    await healthViewModel.requestAuthorization()
+                                }
+                            } label: {
+                                Image(systemName: "heart.fill")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .frame(width: 28, height: 28)
+                                    .background(
+                                        Circle()
+                                            .fill(
+                                                LinearGradient(
+                                                    colors: [Color(hex: "FF2D55"), Color(hex: "FF6B6B")],
+                                                    startPoint: .topLeading,
+                                                    endPoint: .bottomTrailing
+                                                )
+                                            )
+                                    )
+                            }
+                        }
+                        
+                        Button {
+                            let haptic = UIImpactFeedbackGenerator(style: .medium)
+                            haptic.impactOccurred()
+                            appViewModel.shouldExpandHistoryCalendar = true
+                            selectedTab.wrappedValue = .history
+                        } label: {
+                            StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .toolbarBackground(.hidden, for: .navigationBar)
 
         }
     }
@@ -248,9 +298,8 @@ struct ProgressView: View {
     // MARK: - Header Section (Large title + Health indicators)
     private var headerSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Top row: Title + Health indicators
-            HStack(alignment: .center, spacing: 12) {
-                // Static title (no toggle - Training Load accessible via badge)
+            // Top row: Title (Buttons moved to topBarTrailing)
+            HStack {
                 Text(headerTitle)
                     .font(.system(size: 28, weight: .bold))
                     .foregroundColor(contextAccentColor)
@@ -258,52 +307,6 @@ struct ProgressView: View {
                     .minimumScaleFactor(0.7)
                 
                 Spacer()
-                
-                // Health indicators row (only if connected)
-                if healthViewModel.isHealthEnabled && healthViewModel.isAuthorized {
-                    // Training Load indicator (tappable for details)
-                    if healthViewModel.showTrainingLoad && healthViewModel.trainingLoad.currentLoad > 0 {
-                        Button {
-                            showTrainingLoadPopup = true
-                        } label: {
-                            TrainingLoadIndicator(data: healthViewModel.trainingLoad)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                } else if !healthViewModel.isHealthEnabled || !healthViewModel.isAuthorized {
-                    // Connect Health button (compact)
-                    Button {
-                        Task {
-                            await healthViewModel.requestAuthorization()
-                        }
-                    } label: {
-                        Image(systemName: "heart.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(.white)
-                            .frame(width: 28, height: 28)
-                            .background(
-                                Circle()
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [Color(hex: "FF2D55"), Color(hex: "FF6B6B")],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                            )
-                    }
-                }
-                
-                // Streak Badge (tappable - navigates to History tab)
-                Button {
-                    let haptic = UIImpactFeedbackGenerator(style: .medium)
-                    haptic.impactOccurred()
-                    appViewModel.shouldExpandHistoryCalendar = true
-                    selectedTab.wrappedValue = .history
-                } label: {
-                    StreakBadge(streak: streakInfo.streak, hasLoggedToday: streakInfo.hasLoggedToday)
-                }
-                .buttonStyle(.plain)
             }
             
             // Bottom row: Subtitle metrics + Timeframe picker
@@ -1202,16 +1205,7 @@ struct TrainingLoadIndicator: View {
                 .font(.system(size: 17, weight: .bold, design: .rounded))
                 .foregroundColor(Color(hex: data.loadLevel.color))
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(
-            Capsule()
-                .fill(.ultraThinMaterial)
-        )
-        .overlay(
-            Capsule()
-                .strokeBorder(Color(UIColor.separator).opacity(0.3), lineWidth: 0.5)
-        )
+        .padding(.horizontal, 4)
     }
 }
 

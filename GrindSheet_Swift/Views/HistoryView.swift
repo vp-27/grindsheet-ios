@@ -227,12 +227,6 @@ struct HistoryView: View {
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundColor(.primary)
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(
-                            Capsule()
-                                .fill(Color(UIColor.tertiarySystemFill))
-                        )
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(isStreakCalendarExpanded ? "Hide streak calendar" : "Show streak calendar")
