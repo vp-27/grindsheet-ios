@@ -1179,27 +1179,27 @@ struct TrainingLoadIndicator: View {
     let data: TrainingLoadData
     
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             // Trend icon above progress bar
             VStack(spacing: 3) {
                 Image(systemName: data.trend.icon)
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundColor(Color(hex: data.loadLevel.color))
                 
                 // Mini progress bar
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 2)
                         .fill(Color(UIColor.tertiarySystemFill))
-                        .frame(width: 28, height: 6)
+                        .frame(width: 28, height: 5)
                     
                     RoundedRectangle(cornerRadius: 2)
                         .fill(Color(hex: data.loadLevel.color))
-                        .frame(width: 28 * min(data.currentLoad / 100, 1.0), height: 6)
+                        .frame(width: 28 * min(data.currentLoad / 100, 1.0), height: 5)
                 }
             }
             
             Text("\(Int(data.currentLoad))")
-                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .font(.system(size: 15, weight: .bold, design: .rounded))
                 .foregroundColor(Color(hex: data.loadLevel.color))
         }
         .padding(.horizontal, 4)
@@ -1302,7 +1302,7 @@ struct TrainingLoadDetailSheet: View {
                     if data.strengthLoadContribution > 0 || data.weeklyWorkouts > 0 {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Load Sources")
-                                .font(.system(size: 17, weight: .semibold))
+                                .font(.brandHeading(size: 17))
                                 .foregroundColor(.primary)
                             
                             // Visual breakdown
@@ -1380,7 +1380,7 @@ struct TrainingLoadDetailSheet: View {
                     // Explanation
                     VStack(alignment: .leading, spacing: 12) {
                         Text("About Training Load")
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.brandHeading(size: 17))
                             .foregroundColor(.primary)
                         
                         Text("Training load combines your strength training from GrindSheet with cardio from Apple Health. It considers workout volume, frequency, intensity, and exercise variety.")
@@ -1714,11 +1714,11 @@ struct StreakCalendarSheet: View {
             
             // Streak count
             Text("\(streak)")
-                .font(.system(size: 56, weight: .bold, design: .rounded))
+                .font(.brandTitle(size: 56))
                 .foregroundColor(streak > 0 && hasLoggedToday ? .primary : .secondary)
             
             Text(streak == 1 ? "Day Streak" : "Day Streak")
-                .font(.system(size: 17, weight: .medium))
+                .font(.brandHeading(size: 17))
                 .foregroundColor(.secondary)
             
             // Status message

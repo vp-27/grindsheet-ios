@@ -237,18 +237,18 @@ struct StreakBadge: View {
     let hasLoggedToday: Bool
     
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             Image(systemName: "flame.fill")
-                .font(.system(size: 20, weight: .medium))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(
                     streak > 0 && hasLoggedToday ?
                     LinearGradient(colors: [.orange, .red], startPoint: .bottom, endPoint: .top) :
                     LinearGradient(colors: [.gray, .gray], startPoint: .bottom, endPoint: .top)
                 )
-                .shadow(color: streak > 0 && hasLoggedToday ? .orange.opacity(0.5) : .clear, radius: 4)
+                .shadow(color: streak > 0 && hasLoggedToday ? .orange.opacity(0.5) : .clear, radius: 3)
             
             Text("\(streak)")
-                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .font(.system(size: 15, weight: .bold, design: .rounded))
                 .foregroundColor(streak > 0 && hasLoggedToday ? .orange : .secondary)
         }
         .padding(.horizontal, 4)
@@ -713,7 +713,7 @@ struct SectionHeader: View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.brandHeading(size: 20))
                     .foregroundColor(.primary)
                 
                 if let subtitle = subtitle {

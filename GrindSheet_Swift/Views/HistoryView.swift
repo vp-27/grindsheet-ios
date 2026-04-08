@@ -210,7 +210,7 @@ struct HistoryView: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "flame.fill")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(
                             streakInfo.streak > 0 && streakInfo.hasLoggedToday ?
                             LinearGradient(colors: [.orange, .red], startPoint: .bottom, endPoint: .top) :

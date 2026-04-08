@@ -68,7 +68,7 @@ struct LoginView: View {
                             
                             VStack(spacing: 8) {
                                 Text("GrindSheet")
-                                    .font(.system(size: 36, weight: .bold, design: .rounded))
+                                    .font(.brandTitle(size: 36))
                                     .foregroundColor(.white)
                                 
                                 Text("Track your gains")

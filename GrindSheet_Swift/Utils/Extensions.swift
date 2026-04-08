@@ -175,12 +175,23 @@ extension View {
 
 // MARK: - Font Extensions
 extension Font {
-    /// Brand display title font with graceful fallback when Tiempos Text is unavailable.
+    /// Brand display title font for page-level headers (e.g. 34pt).
+    /// Uses Tiempos Text when available for a distinctive editorial feel,
+    /// falls back to system bold otherwise.
     static func brandTitle(size: CGFloat) -> Font {
         if UIFont(name: "Tiempos Text", size: size) != nil {
             return .custom("Tiempos Text", size: size)
         }
         return .system(size: size, weight: .bold)
+    }
+    
+    /// Brand heading font for section-level headers (e.g. 20-28pt).
+    /// Uses Tiempos Text when available, falls back to system semibold.
+    static func brandHeading(size: CGFloat) -> Font {
+        if UIFont(name: "Tiempos Text", size: size) != nil {
+            return .custom("Tiempos Text", size: size)
+        }
+        return .system(size: size, weight: .semibold)
     }
 }
 

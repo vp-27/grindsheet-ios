@@ -156,7 +156,7 @@ struct TournamentView: View {
             // Title with dynamic color based on category
             HStack(alignment: .center) {
                 Text(headerTitle)
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.brandTitle(size: 28))
                     .foregroundColor(headerTitleColor)
                 
                 Spacer()
