@@ -396,7 +396,14 @@ struct ProgressView: View {
             integratedFeedContent
                 .padding(.bottom, 8)
         }
-        .glassCard(cornerRadius: 24)
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(Color(UIColor.secondarySystemGroupedBackground))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(Color(UIColor.separator).opacity(0.24), lineWidth: 0.6)
+        )
         .padding(.horizontal, 16)
     }
     
