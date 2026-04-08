@@ -93,7 +93,9 @@ struct AppRootView: View {
                     }
                     .tag(Tab.history)
                 
-                SearchView()
+                NavigationStack {
+                    SearchView()
+                }
                     .tabItem {
                         Label(Tab.search.label, systemImage: selectedTab == .search ? Tab.search.selectedIcon : Tab.search.icon)
                     }

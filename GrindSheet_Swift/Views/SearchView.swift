@@ -5,12 +5,19 @@ struct SearchView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var healthViewModel: HealthViewModel
 
-    @SceneStorage("search.query") private var query: String = ""
+    @State private var query: String = ""
     @AppStorage("search.recentQueries") private var recentQueriesStorage: String = ""
     @AppStorage("search.queryHistory") private var queryHistoryStorage: String = ""
     @State private var showProfileSheet = false
     @State private var isSearchPresented = false
     @State private var selectedExerciseForSheet: Exercise?
+    @State private var hasAppeared = false
+
+    // MARK: - Pre-computed caches (updated when data changes, not on every body eval)
+    @State private var cachedCategoryQuickFilters: [(name: String, count: Int, color: Color)] = []
+    @State private var cachedRecentExercises: [Exercise] = []
+    @State private var cachedFrequentlyLogged: [FrequentLoggedItem] = []
+    @State private var cachedLogsByExercise: [UUID: [ExerciseLog]] = [:]
 
     private struct FrequentLoggedItem: Identifiable {
         let exercise: Exercise
@@ -27,10 +34,17 @@ struct SearchView: View {
         guard !normalizedQuery.isEmpty else { return [] }
 
         return appViewModel.exercises.filter { exercise in
+            // Fast path: check name first (most common match)
+            if exercise.name.localizedCaseInsensitiveContains(normalizedQuery) {
+                return true
+            }
+            // Then category
             let categoryName = appViewModel.categories.first(where: { $0.id == exercise.categoryId })?.name ?? ""
-            return exercise.name.lowercased().contains(normalizedQuery)
-                || categoryName.lowercased().contains(normalizedQuery)
-                || (exercise.description?.lowercased().contains(normalizedQuery) ?? false)
+            if categoryName.localizedCaseInsensitiveContains(normalizedQuery) {
+                return true
+            }
+            // Then description (least common)
+            return exercise.description?.localizedCaseInsensitiveContains(normalizedQuery) ?? false
         }
     }
 
@@ -65,102 +79,103 @@ struct SearchView: View {
             .map { $0 }
     }
 
-    private var recentExercises: [Exercise] {
+    var body: some View {
+        Group {
+            if normalizedQuery.isEmpty {
+                emptySearchState
+            } else {
+                resultsList
+            }
+        }
+        .navigationTitle("Search")
+        .searchable(text: $query, isPresented: $isSearchPresented, prompt: "Search exercises")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showProfileSheet = true
+                } label: {
+                    Image(systemName: "person.crop.circle")
+                        .font(.system(size: 20, weight: .semibold))
+                }
+                .accessibilityLabel("Open profile")
+            }
+        }
+        .onAppear {
+            if !hasAppeared {
+                hasAppeared = true
+                // Activate search immediately on first appearance only
+                isSearchPresented = true
+            }
+            rebuildCaches()
+        }
+        .onChange(of: appViewModel.exerciseLogs.count) { _, _ in
+            rebuildCaches()
+        }
+        .onChange(of: appViewModel.exercises.count) { _, _ in
+            rebuildCaches()
+        }
+        .onSubmit(of: .search) {
+            saveRecentQuery(query)
+        }
+        .sheet(isPresented: $showProfileSheet) {
+            ProfileView()
+                .environmentObject(authViewModel)
+                .environmentObject(appViewModel)
+                .environmentObject(healthViewModel)
+        }
+        .sheet(item: $selectedExerciseForSheet) { exercise in
+            NavigationStack {
+                ExerciseSpecificView(exercise: exercise)
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+        }
+    }
+
+    // MARK: - Cache Rebuilding (runs off body evaluation)
+    private func rebuildCaches() {
+        // Build log index by exercise ID once
+        let logIndex = Dictionary(grouping: appViewModel.exerciseLogs, by: { $0.exerciseId })
+        cachedLogsByExercise = logIndex
+
+        // Category quick filters
+        cachedCategoryQuickFilters = appViewModel.categories.enumerated().compactMap { index, category in
+            let count = appViewModel.exercises.filter { $0.categoryId == category.id }.count
+            guard count > 0 else { return nil }
+            return (category.name, count, Color.categoryColor(for: index))
+        }
+
+        // Recent exercises (from logs)
         let recentIds = appViewModel.exerciseLogs
             .sorted { $0.timestamp > $1.timestamp }
             .map { $0.exerciseId }
 
         var seen = Set<UUID>()
-        var results: [Exercise] = []
-
+        var recentResults: [Exercise] = []
         for id in recentIds where !seen.contains(id) {
             if let exercise = appViewModel.exercises.first(where: { $0.id == id }) {
-                results.append(exercise)
+                recentResults.append(exercise)
                 seen.insert(id)
             }
-
-            if results.count >= 6 {
-                break
-            }
+            if recentResults.count >= 6 { break }
         }
+        cachedRecentExercises = recentResults
 
-        return results
-    }
-
-    private var frequentlyLoggedExercises: [FrequentLoggedItem] {
-        let grouped = Dictionary(grouping: appViewModel.exerciseLogs, by: { $0.exerciseId })
-
-        let items = grouped.compactMap { exerciseId, logs -> FrequentLoggedItem? in
+        // Frequently logged
+        cachedFrequentlyLogged = logIndex.compactMap { exerciseId, logs -> FrequentLoggedItem? in
             guard let exercise = appViewModel.exercises.first(where: { $0.id == exerciseId }) else {
                 return nil
             }
             return FrequentLoggedItem(exercise: exercise, count: logs.count)
         }
-
-        return items
-            .sorted {
-                if $0.count == $1.count {
-                    return $0.exercise.name < $1.exercise.name
-                }
-                return $0.count > $1.count
+        .sorted {
+            if $0.count == $1.count {
+                return $0.exercise.name < $1.exercise.name
             }
-            .prefix(3)
-            .map { $0 }
-    }
-
-    private var categoryQuickFilters: [(name: String, count: Int, color: Color)] {
-        appViewModel.categories.enumerated().compactMap { index, category in
-            let count = appViewModel.exercises.filter { $0.categoryId == category.id }.count
-            guard count > 0 else { return nil }
-            return (category.name, count, Color.categoryColor(for: index))
+            return $0.count > $1.count
         }
-    }
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if normalizedQuery.isEmpty {
-                    emptySearchState
-                } else {
-                    resultsList
-                }
-            }
-            .navigationTitle("Search")
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, isPresented: $isSearchPresented, prompt: "Search exercises")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showProfileSheet = true
-                    } label: {
-                        Image(systemName: "person.crop.circle")
-                            .font(.system(size: 20, weight: .semibold))
-                    }
-                    .accessibilityLabel("Open profile")
-                }
-            }
-            .onAppear {
-                DispatchQueue.main.async {
-                    isSearchPresented = true
-                }
-            }
-            .onSubmit(of: .search) {
-                saveRecentQuery(query)
-            }
-            .sheet(isPresented: $showProfileSheet) {
-                ProfileView()
-                    .environmentObject(authViewModel)
-                    .environmentObject(appViewModel)
-                    .environmentObject(healthViewModel)
-            }
-            .sheet(item: $selectedExerciseForSheet) { exercise in
-                NavigationStack {
-                    ExerciseSpecificView(exercise: exercise)
-                }
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-            }
-        }
+        .prefix(3)
+        .map { $0 }
     }
 
     private var emptySearchState: some View {
@@ -188,9 +203,9 @@ struct SearchView: View {
                 }
             }
 
-            if !frequentlyLoggedExercises.isEmpty {
+            if !cachedFrequentlyLogged.isEmpty {
                 Section("Frequently Logged") {
-                    ForEach(frequentlyLoggedExercises) { item in
+                    ForEach(cachedFrequentlyLogged) { item in
                         Button {
                             selectedExerciseForSheet = item.exercise
                         } label: {
@@ -246,9 +261,9 @@ struct SearchView: View {
                 }
             }
 
-            if !categoryQuickFilters.isEmpty {
+            if !cachedCategoryQuickFilters.isEmpty {
                 Section("Browse Categories") {
-                    ForEach(Array(categoryQuickFilters.prefix(6)), id: \.name) { item in
+                    ForEach(Array(cachedCategoryQuickFilters.prefix(6)), id: \.name) { item in
                         Button {
                             query = item.name
                             isSearchPresented = true
@@ -270,9 +285,9 @@ struct SearchView: View {
                 }
             }
 
-            if !recentExercises.isEmpty {
+            if !cachedRecentExercises.isEmpty {
                 Section("Recently Logged") {
-                    ForEach(recentExercises) { exercise in
+                    ForEach(cachedRecentExercises) { exercise in
                         Button {
                             selectedExerciseForSheet = exercise
                         } label: {
@@ -347,7 +362,7 @@ struct SearchView: View {
     private func exerciseResultRow(_ exercise: Exercise) -> some View {
         let color = categoryColor(for: exercise.categoryId)
         let category = appViewModel.categories.first(where: { $0.id == exercise.categoryId })
-        let logs = logsForExercise(exercise.id)
+        let logs = cachedLogsByExercise[exercise.id]?.sorted { $0.timestamp > $1.timestamp } ?? []
         let latestLog = logs.first
         let miniChartData = Array(logs.prefix(5).reversed().map { $0.weight })
         let latestNote = latestNoteForExercise(logs)
@@ -425,12 +440,6 @@ struct SearchView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
         .contentShape(Rectangle())
-    }
-
-    private func logsForExercise(_ exerciseId: UUID) -> [ExerciseLog] {
-        appViewModel.exerciseLogs
-            .filter { $0.exerciseId == exerciseId }
-            .sorted { $0.timestamp > $1.timestamp }
     }
 
     private func percentGainForExercise(_ logs: [ExerciseLog]) -> Double? {
