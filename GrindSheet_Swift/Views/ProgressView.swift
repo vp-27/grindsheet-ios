@@ -431,13 +431,10 @@ struct ProgressView: View {
                 let activityAccent = Color(hex: "FF2D55")
                 
                 ZStack {
-                    Circle()
-                        .fill(isActivitySelected ? activityAccent.opacity(0.18) : Color(UIColor.tertiarySystemFill))
-                    
                     if healthViewModel.isHealthEnabled && healthViewModel.isAuthorized {
                         ActivityRingsView(
                             data: healthViewModel.activityRings,
-                            size: 30,
+                            size: 28,
                             lineWidth: 3,
                             showLabels: false
                         )
@@ -448,15 +445,10 @@ struct ProgressView: View {
                     }
                 }
                 .frame(width: 38, height: 38)
-                .overlay(
-                    Circle()
-                        .stroke(
-                            isActivitySelected ? activityAccent.opacity(0.6) : Color(UIColor.separator).opacity(0.35),
-                            lineWidth: 1
-                        )
-                )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.glass)
+            .tint(dashboardContext == .activity ? Color(hex: "FF2D55") : nil)
+            .buttonBorderShape(.circle)
             .accessibilityLabel("Activity mode")
             .accessibilityValue(dashboardContext == .activity ? "Selected" : "Not selected")
             .accessibilityHint("Tap to toggle between strength and activity")
