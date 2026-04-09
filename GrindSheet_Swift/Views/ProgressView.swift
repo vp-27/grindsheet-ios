@@ -13,6 +13,7 @@ struct ProgressView: View {
     @State private var chartScrubData: ChartScrubData?
     @State private var showActivityPopup: Bool = false
     @State private var showTrainingLoadPopup: Bool = false
+    @State private var trainingLoadDetent: PresentationDetent = .large
     @State private var showStreakCalendar: Bool = false
     @State private var selectedExerciseForSheet: Exercise?
     @State private var dashboardContext: DashboardContext = .strength
@@ -221,7 +222,7 @@ struct ProgressView: View {
             }
             .sheet(isPresented: $showTrainingLoadPopup) {
                 TrainingLoadDetailSheet(data: healthViewModel.trainingLoad)
-                    .presentationDetents([.medium, .large])
+                    .presentationDetents([.medium, .large], selection: $trainingLoadDetent)
                     .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $showStreakCalendar) {
@@ -264,6 +265,7 @@ struct ProgressView: View {
                 if healthViewModel.isHealthEnabled && healthViewModel.isAuthorized {
                     if healthViewModel.showTrainingLoad && healthViewModel.trainingLoad.currentLoad > 0 {
                         Button {
+                            trainingLoadDetent = .large
                             showTrainingLoadPopup = true
                         } label: {
                             TrainingLoadIndicator(data: healthViewModel.trainingLoad)
