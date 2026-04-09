@@ -141,7 +141,7 @@ struct TournamentView: View {
     // MARK: - Loading View
     private var loadingView: some View {
         VStack(spacing: 20) {
-            ProgressView()
+            SwiftUI.ProgressView()
                 .scaleEffect(1.5)
             Text("Loading PR Records...")
                 .font(.system(size: 15))

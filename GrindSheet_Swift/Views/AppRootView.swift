@@ -489,7 +489,7 @@ struct AddLogSheet: View {
                 HStack {
                     Spacer()
                     if isSubmitting {
-                        ProgressView()
+                        SwiftUI.ProgressView()
                             .progressViewStyle(CircularProgressViewStyle())
                     } else {
                         Image(systemName: "checkmark.circle.fill")
@@ -571,7 +571,7 @@ struct AddLogSheet: View {
                 HStack {
                     Spacer()
                     if isCreatingExercise {
-                        ProgressView()
+                        SwiftUI.ProgressView()
                             .progressViewStyle(CircularProgressViewStyle())
                     } else {
                         Image(systemName: "plus.circle.fill")
