@@ -9,10 +9,10 @@ struct ActivityRingsView: View {
     
     var body: some View {
         ZStack {
-            // Stand ring (outermost, blue)
+            // Move ring (outermost, red/pink)
             RingView(
-                progress: data.standProgress,
-                color: Color(hex: "00C7BE"),
+                progress: data.moveProgress,
+                color: Color(hex: "FF2D55"),
                 size: size,
                 lineWidth: lineWidth
             )
@@ -25,10 +25,10 @@ struct ActivityRingsView: View {
                 lineWidth: lineWidth
             )
             
-            // Move ring (innermost, red/pink)
+            // Stand ring (innermost, blue/teal)
             RingView(
-                progress: data.moveProgress,
-                color: Color(hex: "FF2D55"),
+                progress: data.standProgress,
+                color: Color(hex: "00C7BE"),
                 size: size - (lineWidth * 4 + 8),
                 lineWidth: lineWidth
             )
