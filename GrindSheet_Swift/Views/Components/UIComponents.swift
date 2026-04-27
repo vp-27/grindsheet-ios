@@ -68,106 +68,6 @@ struct CategoryBadge: View {
     }
 }
 
-// MARK: - Exercise Card (Apple Health Style - Horizontal Row)
-struct ExerciseCard: View {
-    let exerciseName: String
-    let weight: Double
-    let categoryColor: Color
-    let percentGain: Double?
-    let isPR: Bool
-    let timestamp: Date?
-    let miniChartData: [Double]?
-    
-    @Environment(\.colorScheme) var colorScheme
-    
-    init(
-        exerciseName: String,
-        weight: Double,
-        categoryColor: Color,
-        percentGain: Double? = nil,
-        isPR: Bool = false,
-        timestamp: Date? = nil,
-        miniChartData: [Double]? = nil
-    ) {
-        self.exerciseName = exerciseName
-        self.weight = weight
-        self.categoryColor = categoryColor
-        self.percentGain = percentGain
-        self.isPR = isPR
-        self.timestamp = timestamp
-        self.miniChartData = miniChartData
-    }
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Top row: Exercise name + PR badge + chevron
-            HStack(alignment: .center, spacing: 6) {
-                Text(exerciseName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(categoryColor)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                
-                if isPR {
-                    Text("PR")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(
-                            LinearGradient(
-                                colors: [Color(hex: "f59e0b"), Color(hex: "ea580c")],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .clipShape(Capsule())
-                }
-                
-                Spacer()
-                
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.secondary.opacity(0.5))
-            }
-            
-            // Bottom row: Weight + percent on left, chart on right
-            HStack(alignment: .center, spacing: 16) {
-                // Weight and percent gain
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(weight.formatted())
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-                        .foregroundColor(.primary)
-                    Text("lbs")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.secondary)
-                    
-                    if let gain = percentGain, gain != 0 {
-                        HStack(spacing: 2) {
-                            Image(systemName: gain > 0 ? "arrow.up.right" : "arrow.down.right")
-                                .font(.system(size: 9, weight: .semibold))
-                            Text("\(abs(gain).formatted())%")
-                                .font(.system(size: 12, weight: .semibold))
-                        }
-                        .foregroundColor(gain > 0 ? .positiveGain : .negativeGain)
-                        .padding(.leading, 4)
-                    }
-                }
-                
-                Spacer()
-                
-                // Mini Chart on right
-                if let chartData = miniChartData, chartData.count > 1 {
-                    MiniProgressChart(data: chartData, color: categoryColor)
-                        .frame(width: 90, height: 36)
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .glassCard(cornerRadius: 14)
-    }
-}
 
 // MARK: - Mini Progress Chart
 struct MiniProgressChart: View {
@@ -255,48 +155,6 @@ struct StreakBadge: View {
     }
 }
 
-// MARK: - Category Filter Chip (Legacy - use ScrollableSegmentPicker for new implementations)
-struct CategoryFilterChip: View {
-    let title: String
-    let isSelected: Bool
-    let color: Color
-    let action: () -> Void
-    
-    @Environment(\.colorScheme) var colorScheme
-    
-    // Determine text color when selected
-    private var selectedTextColor: Color {
-        // For primary color (used by "All" button), use appropriate contrast
-        if color == .primary {
-            return colorScheme == .dark ? .black : .white
-        }
-        return .white
-    }
-    
-    // Determine text color when not selected
-    private var unselectedTextColor: Color {
-        if color == .primary {
-            return .primary
-        }
-        return color
-    }
-    
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundColor(isSelected ? selectedTextColor : unselectedTextColor)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(
-                    Capsule()
-                        .fill(isSelected ? color : color.opacity(0.12))
-                )
-                .animation(.spring(response: 0.3), value: isSelected)
-        }
-        .buttonStyle(.plain)
-    }
-}
 
 // MARK: - Scrollable Segment Picker (iOS 26 Native Style with Colors)
 /// A horizontally scrollable segmented picker that mimics iOS 26 native style
@@ -740,25 +598,6 @@ struct SectionHeader: View {
     }
 }
 
-// MARK: - Floating Action Button
-struct FloatingAddButton: View {
-    let action: () -> Void
-    
-    var body: some View {
-        Button(action: action) {
-            ZStack {
-                Circle()
-                    .fill(Color.brandTeal)
-                    .frame(width: 60, height: 60)
-                    .shadow(color: Color.brandTeal.opacity(0.4), radius: 12, x: 0, y: 6)
-                
-                Image(systemName: "plus")
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundColor(.black)
-            }
-        }
-    }
-}
 
 // MARK: - Search Bar
 struct SearchBar: View {
@@ -953,6 +792,10 @@ struct HealthMetricCardIsland: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.secondary)
                 }
+                
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(Color(hex: type.color).opacity(0.4))
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
@@ -1004,9 +847,15 @@ struct WorkoutRowIsland: View {
                 Spacer()
                 
                 // Time
-                Text(workout.startDate, format: .dateTime.hour().minute())
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.secondary)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(workout.startDate, format: .dateTime.hour().minute())
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                    
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Color(hex: workout.activityColor).opacity(0.4))
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)

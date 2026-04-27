@@ -431,6 +431,11 @@ struct ProgressView: View {
                 let activityAccent = Color(hex: "FF2D55")
                 
                 ZStack {
+                    if isActivitySelected {
+                        Circle()
+                            .fill(activityAccent.opacity(0.12))
+                    }
+                    
                     if healthViewModel.isHealthEnabled && healthViewModel.isAuthorized {
                         ActivityRingsView(
                             data: healthViewModel.activityRings,
@@ -445,10 +450,13 @@ struct ProgressView: View {
                     }
                 }
                 .frame(width: 38, height: 38)
+                .glassEffect()
+                .overlay(
+                    Circle()
+                        .stroke(isActivitySelected ? activityAccent.opacity(0.8) : Color.clear, lineWidth: 1.5)
+                )
             }
-            .buttonStyle(.glass)
-            .tint(dashboardContext == .activity ? Color(hex: "FF2D55") : nil)
-            .buttonBorderShape(.circle)
+            .buttonStyle(.plain)
             .accessibilityLabel("Activity mode")
             .accessibilityValue(dashboardContext == .activity ? "Selected" : "Not selected")
             .accessibilityHint("Tap to toggle between strength and activity")
@@ -558,13 +566,25 @@ struct ProgressView: View {
                         .buttonStyle(.plain)
                         
                     case .healthMetric(let type, let value, let subtitle):
-                        HealthMetricCardIsland(type: type, value: value, subtitle: subtitle)
+                        Button {
+                            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                            impactFeedback.impactOccurred()
+                            showActivityPopup = true
+                        } label: {
+                            HealthMetricCardIsland(type: type, value: value, subtitle: subtitle)
+                        }
+                        .buttonStyle(.plain)
                         
                     case .workout(let workout):
-                        WorkoutRowIsland(workout: workout)
+                        Button {
+                            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                            impactFeedback.impactOccurred()
+                            showActivityPopup = true // Workouts also open activity detail for now
+                        } label: {
+                            WorkoutRowIsland(workout: workout)
+                        }
+                        .buttonStyle(.plain)
                         
-                    case .trainingLoad(let data):
-                        TrainingLoadCard(data: data)
                     }
                 }
             }
@@ -604,38 +624,50 @@ struct ProgressView: View {
                 let todayMetrics = healthViewModel.todayMetrics
                 
                 if todayMetrics.steps > 0 {
-                    HealthMetricCardIsland(
-                        type: .steps,
-                        value: todayMetrics.steps,
-                        subtitle: "steps"
-                    )
+                    Button { showActivityPopup = true } label: {
+                        HealthMetricCardIsland(
+                            type: .steps,
+                            value: todayMetrics.steps,
+                            subtitle: "steps"
+                        )
+                    }
+                    .buttonStyle(.plain)
                 }
                 
                 if todayMetrics.distance > 0 {
-                    HealthMetricCardIsland(
-                        type: .distance,
-                        value: todayMetrics.distance,
-                        subtitle: String(format: "%.1f mi", todayMetrics.distance / 1609.34)
-                    )
+                    Button { showActivityPopup = true } label: {
+                        HealthMetricCardIsland(
+                            type: .distance,
+                            value: todayMetrics.distance,
+                            subtitle: String(format: "%.1f mi", todayMetrics.distance / 1609.34)
+                        )
+                    }
+                    .buttonStyle(.plain)
                 }
                 
                 if todayMetrics.heartRate > 0 {
                     let subtitle = todayMetrics.restingHeartRate > 0 ?
                         "Resting: \(Int(todayMetrics.restingHeartRate))" : nil
                     
-                    HealthMetricCardIsland(
-                        type: .heartRate,
-                        value: todayMetrics.heartRate,
-                        subtitle: subtitle
-                    )
+                    Button { showActivityPopup = true } label: {
+                        HealthMetricCardIsland(
+                            type: .heartRate,
+                            value: todayMetrics.heartRate,
+                            subtitle: subtitle
+                        )
+                    }
+                    .buttonStyle(.plain)
                 }
                 
                 if todayMetrics.sleepHours > 0 {
-                    HealthMetricCardIsland(
-                        type: .sleep,
-                        value: todayMetrics.sleepHours,
-                        subtitle: nil
-                    )
+                    Button { showActivityPopup = true } label: {
+                        HealthMetricCardIsland(
+                            type: .sleep,
+                            value: todayMetrics.sleepHours,
+                            subtitle: nil
+                        )
+                    }
+                    .buttonStyle(.plain)
                 }
                 
                 if filteredActivityWorkouts.isEmpty {
@@ -1156,14 +1188,12 @@ enum IntegratedFeedItem: Identifiable {
     case exercise(ExerciseProgressItem)
     case healthMetric(HealthMetricType, Double, String?)
     case workout(WorkoutSummary)
-    case trainingLoad(TrainingLoadData)
     
     var id: String {
         switch self {
         case .exercise(let item): return "exercise-\(item.id)"
         case .healthMetric(let type, _, _): return "health-\(type.rawValue)"
         case .workout(let workout): return "workout-\(workout.id)"
-        case .trainingLoad: return "training-load"
         }
     }
 }
