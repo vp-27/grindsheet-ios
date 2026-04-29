@@ -170,17 +170,9 @@ struct ProgressView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
-                    // Header + Chart section - tooltip replaces header when scrubbing
+                    // Header + Chart section
                     VStack(alignment: .leading, spacing: 16) {
-                        // Show either the tooltip OR the header (not both stacked)
-                        if let scrubData = chartScrubData {
-                            scrubTooltipOverlay(scrubData: scrubData)
-                                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-                        } else {
-                            // Main Header with integrated health indicators
-                            headerSection
-                                .transition(.opacity)
-                        }
+                        headerSection
                         
                         // Progress Chart (always visible)
                         chartSection
@@ -388,11 +380,26 @@ struct ProgressView: View {
     // MARK: - Mega Island Section (Category Filter + Feed unified)
     private var megaIslandSection: some View {
         VStack(spacing: 0) {
-            // Category filter bar at the top of island
-            categoryFilterBar
-                .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 12)
+            // Header: Show scrub data if active, otherwise show filters
+            ZStack {
+                if let scrubData = chartScrubData {
+                    scrubDataIslandHeader(scrubData)
+                        .transition(.asymmetric(
+                            insertion: .opacity.combined(with: .move(edge: .top)),
+                            removal: .opacity.combined(with: .move(edge: .bottom))
+                        ))
+                } else {
+                    categoryFilterBar
+                        .transition(.asymmetric(
+                            insertion: .opacity.combined(with: .move(edge: .bottom)),
+                            removal: .opacity.combined(with: .move(edge: .top))
+                        ))
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 12)
+            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: chartScrubData != nil)
             
             // Content feed below (seamlessly connected)
             integratedFeedContent
@@ -408,6 +415,43 @@ struct ProgressView: View {
         )
         .padding(.horizontal, 16)
     }
+    
+    // MARK: - Scrub Data Island Header
+    private func scrubDataIslandHeader(_ scrubData: ChartScrubData) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(scrubData.date, format: .dateTime.month(.wide).day())
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(.primary)
+                
+                Text("SCRUBBING PROGRESS")
+                    .font(.system(size: 10, weight: .black))
+                    .foregroundColor(.secondary.opacity(0.8))
+                    .kerning(0.5)
+            }
+            
+            Spacer()
+            
+            if let gain = scrubData.percentageGain {
+                HStack(spacing: 6) {
+                    Image(systemName: gain >= 0 ? "arrow.up.right" : "arrow.down.right")
+                        .font(.system(size: 11, weight: .bold))
+                    
+                    Text(gain.signedPercentage)
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                }
+                .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(
+                    Capsule()
+                        .fill((gain >= 0 ? Color.positiveGain : Color.negativeGain).opacity(0.12))
+                )
+            }
+        }
+        .frame(height: 38)
+    }
+    
     
     // MARK: - Category Filter Bar (for mega island)
     private var categoryFilterBar: some View {
@@ -532,7 +576,11 @@ struct ProgressView: View {
     // MARK: - Strength Feed Content
     private var strengthFeedContent: some View {
         VStack(spacing: 0) {
-            if exerciseProgressItems.isEmpty {
+            if let scrubData = chartScrubData {
+                // When scrubbing, show the specific values for that date
+                scrubbedFeedContent(scrubData)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            } else if exerciseProgressItems.isEmpty {
                 EmptyStateView(
                     icon: "dumbbell.fill",
                     title: "No Progress Data Yet",
@@ -590,6 +638,62 @@ struct ProgressView: View {
             }
         }
     }
+    
+    // MARK: - Scrubbed Feed Content
+    private func scrubbedFeedContent(_ scrubData: ChartScrubData) -> some View {
+        let isOverallView = selectedCategoryId == nil
+        
+        // Determine which values to show
+        let activeValues: [(key: String, value: Double)] = {
+            if isOverallView {
+                return scrubData.values.sorted(by: { $0.key < $1.key })
+            } else {
+                if let activeSeries = scrubData.activeSeriesOnDate {
+                    return scrubData.values
+                        .filter { activeSeries.contains($0.key) }
+                        .sorted(by: { $0.key < $1.key })
+                } else {
+                    return scrubData.values.filter { $0.value > 0 }.sorted(by: { $0.key < $1.key })
+                }
+            }
+        }()
+        
+        return VStack(spacing: 0) {
+            ForEach(activeValues, id: \.key) { series, value in
+                let color = colorForSeries(series)
+                
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(series)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(color)
+                        
+                        Text(isOverallView ? "Category Gain" : "Recorded Weight")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.secondary.opacity(0.8))
+                    }
+                    
+                    Spacer()
+                    
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(value.formatted())
+                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .foregroundColor(.primary)
+                        
+                        Text(isOverallView ? "%" : "lbs")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                
+                Divider()
+                    .padding(.leading, 16)
+            }
+        }
+    }
+    
     
     // MARK: - Activity Feed Content
     private var activityFeedContent: some View {

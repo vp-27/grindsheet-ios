@@ -202,7 +202,8 @@ class HealthViewModel: ObservableObject {
     
     func fetchRecentWorkouts() async {
         do {
-            let workouts = try await healthService.fetchWorkouts(limit: 10)
+            // Fetch past year's workouts so they sync perfectly with the streak calendar
+            let workouts = try await healthService.fetchWorkoutsForStreak(days: 365)
             recentWorkouts = workouts.map { WorkoutSummary(from: $0) }
         } catch {
             print("Error fetching workouts: \(error)")
