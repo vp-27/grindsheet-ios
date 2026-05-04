@@ -401,6 +401,12 @@ struct ProgressView: View {
             .padding(.bottom, 12)
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: chartScrubData != nil)
             
+            // Subtle separator between filter bar and feed
+            Rectangle()
+                .fill(Color(UIColor.separator).opacity(0.3))
+                .frame(height: 0.5)
+                .padding(.horizontal, 16)
+            
             // Content feed below (seamlessly connected)
             integratedFeedContent
                 .padding(.bottom, 8)
