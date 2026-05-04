@@ -1,7 +1,7 @@
 import SwiftUI
 import Supabase
 
-// MARK: - Workout Type Filter for integrated history
+// MARK: - Exercise Type Filter for integrated history
 enum WorkoutTypeFilter: String, CaseIterable {
     case all = "All"
     case strength = "Strength"
@@ -143,7 +143,7 @@ struct HistoryView: View {
                 }
             }
             
-            // Search filter for workouts
+            // Search filter for exercises
             if !searchQuery.isEmpty {
                 let query = searchQuery.lowercased()
                 healthWorkouts = healthWorkouts.filter { workout in
@@ -318,9 +318,9 @@ struct HistoryView: View {
             Spacer()
             EmptyStateView(
                 icon: selectedDate != nil ? "calendar.badge.exclamationmark" : "magnifyingglass",
-                title: selectedDate != nil ? "No Workouts Found" : "No Results Found",
+                title: selectedDate != nil ? "No Exercises Found" : "No Results Found",
                 message: selectedDate != nil 
-                    ? "No workouts recorded for \(selectedDate!.formattedRelative())"
+                    ? "No exercises recorded for \(selectedDate!.formattedRelative())"
                     : "Try adjusting your filters",
                 action: {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
@@ -382,7 +382,7 @@ struct HistoryView: View {
                         .padding(.vertical, 4)
                     }
                     
-                    // Workout Type Filter (All / Strength / Cardio)
+                    // Exercise Type Filter (All / Strength / Cardio)
                     workoutTypeFilterBar
                 }
                 .animation(.spring(response: 0.35, dampingFraction: 0.8), value: workoutTypeFilter)
@@ -441,7 +441,7 @@ struct HistoryView: View {
                         
                         Spacer()
                         
-                        Text("\(group.items.count) workout\(group.items.count != 1 ? "s" : "")")
+                        Text("\(group.items.count) exercise\(group.items.count != 1 ? "s" : "")")
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
                     }
@@ -458,12 +458,12 @@ struct HistoryView: View {
                             .foregroundColor(.secondary.opacity(0.5))
                         
                         VStack(spacing: 4) {
-                            Text(selectedDate != nil ? "No Workouts Found" : "No Results")
+                            Text(selectedDate != nil ? "No Exercises Found" : "No Results")
                                 .font(.system(size: 17, weight: .semibold))
                                 .foregroundColor(.primary)
                             
                             Text(selectedDate != nil 
-                                ? "No workouts recorded for \(selectedDate!.formattedRelative())"
+                                ? "No exercises recorded for \(selectedDate!.formattedRelative())"
                                 : "Try adjusting your filters")
                                 .font(.system(size: 14))
                                 .foregroundColor(.secondary)
@@ -510,9 +510,9 @@ struct HistoryView: View {
         appViewModel.shouldExpandHistoryCalendar = false
     }
     
-    // MARK: - Workout Type Filter Bar
+    // MARK: - Exercise Type Filter Bar
     private var workoutTypeFilterBar: some View {
-        Picker("Workout Type", selection: $workoutTypeFilter) {
+        Picker("Exercise Type", selection: $workoutTypeFilter) {
             ForEach(WorkoutTypeFilter.allCases, id: \.self) { filter in
                 Text(filter.rawValue).tag(filter)
             }
@@ -807,7 +807,11 @@ struct StreakMiniCalendar: View {
         .padding(14)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(.regularMaterial)
+                .fill(Color(UIColor.secondarySystemGroupedBackground))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color(UIColor.separator).opacity(0.3), lineWidth: 0.5)
         )
     }
     
@@ -909,7 +913,7 @@ struct MiniCalendarDayCell: View {
                     .foregroundColor(
                         isWorkoutDay ? .white :
                         isToday ? .accentColor :
-                        isCurrentMonth ? .primary : .secondary.opacity(0.4)
+                        isCurrentMonth ? .primary : .secondary.opacity(0.6)
                     )
             }
             .frame(width: 36, height: 32)  // Larger tap target
