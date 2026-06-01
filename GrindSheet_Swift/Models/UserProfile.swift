@@ -1,6 +1,6 @@
 import Foundation
 
-struct UserProfile: Identifiable, Codable {
+struct UserProfile: Identifiable, Codable, Hashable {
     let id: UUID
     let name: String
     let username: String
