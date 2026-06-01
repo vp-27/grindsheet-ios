@@ -2,7 +2,7 @@ import SwiftUI
 import Supabase
 import Charts
 
-struct ProgressView: View {
+struct HomeView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var appViewModel: AppViewModel
     @EnvironmentObject var healthViewModel: HealthViewModel
@@ -229,7 +229,7 @@ struct ProgressView: View {
             }
             .sheet(item: $selectedExerciseForSheet) { exercise in
                 NavigationStack {
-                    ExerciseSpecificView(exercise: exercise)
+                    ExerciseDetailView(exercise: exercise)
                 }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)

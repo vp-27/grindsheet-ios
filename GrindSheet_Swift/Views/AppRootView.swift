@@ -67,7 +67,7 @@ struct AppRootView: View {
         ZStack(alignment: .bottom) {
             // Native TabView with 5 tabs (center is invisible spacer for + button)
             TabView(selection: $selectedTab) {
-                ProgressView()
+                HomeView()
                     .environment(\.selectedTab, $selectedTab)
                     .tabItem {
                         Label(Tab.home.label, systemImage: selectedTab == .home ? Tab.home.selectedIcon : Tab.home.icon)
@@ -202,7 +202,7 @@ struct AddLogSheet: View {
     @State private var newExerciseCategory: Category?
     @State private var isCreatingExercise = false
     
-    // Pre-selected exercise (for quick logging from ExerciseSpecificView)
+    // Pre-selected exercise (for quick logging from ExerciseDetailView)
     var preselectedExercise: Exercise?
     
     init(isPresented: Binding<Bool>, preselectedExercise: Exercise? = nil) {
@@ -489,7 +489,7 @@ struct AddLogSheet: View {
                 HStack {
                     Spacer()
                     if isSubmitting {
-                        SwiftUI.ProgressView()
+                        ProgressView()
                             .progressViewStyle(CircularProgressViewStyle())
                     } else {
                         Image(systemName: "checkmark.circle.fill")
@@ -571,7 +571,7 @@ struct AddLogSheet: View {
                 HStack {
                     Spacer()
                     if isCreatingExercise {
-                        SwiftUI.ProgressView()
+                        ProgressView()
                             .progressViewStyle(CircularProgressViewStyle())
                     } else {
                         Image(systemName: "plus.circle.fill")

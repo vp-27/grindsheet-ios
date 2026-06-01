@@ -143,7 +143,7 @@ struct LoginView: View {
                         Button(action: submitForm) {
                             HStack(spacing: 10) {
                                 if authViewModel.isLoading {
-                                    SwiftUI.ProgressView()
+                                    ProgressView()
                                         .progressViewStyle(CircularProgressViewStyle(tint: .black))
                                 } else {
                                     Text(isSignUp ? "Create Account" : "Sign In")

@@ -125,7 +125,7 @@ struct SearchView: View {
         }
         .sheet(item: $selectedExerciseForSheet) { exercise in
             NavigationStack {
-                ExerciseSpecificView(exercise: exercise)
+                ExerciseDetailView(exercise: exercise)
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
