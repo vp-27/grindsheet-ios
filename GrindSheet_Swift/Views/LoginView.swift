@@ -30,13 +30,13 @@ struct LoginView: View {
                 
                 // Decorative circles
                 Circle()
-                    .fill(Color.brandTeal.opacity(0.15))
+                    .fill(Color.brandColor.opacity(0.15))
                     .blur(radius: 80)
                     .frame(width: 300, height: 300)
                     .offset(x: -100, y: -200)
                 
                 Circle()
-                    .fill(Color.brandTeal.opacity(0.1))
+                    .fill(Color.brandColor.opacity(0.1))
                     .blur(radius: 60)
                     .frame(width: 200, height: 200)
                     .offset(x: 150, y: 300)
@@ -51,15 +51,9 @@ struct LoginView: View {
                             // App Icon
                             ZStack {
                                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [Color.brandTeal, Color.brandTeal.opacity(0.7)],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
+                                    .fill(LinearGradient.brandGradient)
                                     .frame(width: 80, height: 80)
-                                    .shadow(color: Color.brandTeal.opacity(0.4), radius: 20)
+                                    .shadow(color: Color.brandColor.opacity(0.4), radius: 20)
                                 
                                 Image(systemName: "figure.strengthtraining.traditional")
                                     .font(.system(size: 36, weight: .medium))
@@ -164,14 +158,8 @@ struct LoginView: View {
                             .padding(.vertical, 18)
                             .background(
                                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [Color.brandTeal, Color.brandTeal.opacity(0.85)],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        )
-                                    )
-                                    .shadow(color: Color.brandTeal.opacity(0.4), radius: 12, y: 6)
+                                    .fill(LinearGradient.brandGradient)
+                                    .shadow(color: Color.brandColor.opacity(0.4), radius: 12, y: 6)
                             )
                         }
                         .disabled(authViewModel.isLoading || !isFormValid)
@@ -189,7 +177,7 @@ struct LoginView: View {
                                 Text(isSignUp ? "Already have an account?" : "Don't have an account?")
                                     .foregroundColor(.gray)
                                 Text(isSignUp ? "Sign In" : "Sign Up")
-                                    .foregroundColor(.brandTeal)
+                                    .foregroundColor(.brandColor)
                                     .fontWeight(.semibold)
                             }
                             .font(.system(size: 15))

@@ -34,14 +34,14 @@ struct ProgressView: View {
         
         var color: Color {
             switch self {
-            case .strength: return .brandTeal
+            case .strength: return .brandColor
             case .activity: return Color(hex: "32D74B") // Apple green for background tint
             }
         }
         
         var accentColor: Color {
             switch self {
-            case .strength: return .brandTeal
+            case .strength: return .brandColor
             case .activity: return Color(hex: "FF2D55") // Apple health red for title/controls
             }
         }
@@ -370,7 +370,7 @@ struct ProgressView: View {
                 let index = appViewModel.categories.firstIndex { $0.id == categoryId } ?? 0
                 return Color.categoryColor(for: index)
             }
-            return .brandTeal
+            return .brandColor
             
         case .activity:
             return DashboardContext.activity.color
@@ -733,52 +733,49 @@ struct ProgressView: View {
             } else {
                 let todayMetrics = healthViewModel.todayMetrics
                 
-                if todayMetrics.steps > 0 {
-                    Button { showActivityPopup = true } label: {
-                        HealthMetricCardIsland(
-                            type: .steps,
-                            value: todayMetrics.steps,
-                            subtitle: "steps"
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
+                // Premium Metrics Grid inside Feed
+                let columns = [
+                    GridItem(.flexible(), spacing: 12),
+                    GridItem(.flexible(), spacing: 12)
+                ]
                 
-                if todayMetrics.distance > 0 {
-                    Button { showActivityPopup = true } label: {
-                        HealthMetricCardIsland(
-                            type: .distance,
-                            value: todayMetrics.distance,
-                            subtitle: String(format: "%.1f mi", todayMetrics.distance / 1609.34)
-                        )
+                LazyVGrid(columns: columns, spacing: 12) {
+                    if todayMetrics.steps > 0 {
+                        Button { showActivityPopup = true } label: {
+                            DashboardMetricCard(type: .steps, value: todayMetrics.steps)
+                        }
+                        .buttonStyle(ScaleButtonStyle())
                     }
-                    .buttonStyle(.plain)
-                }
-                
-                if todayMetrics.heartRate > 0 {
-                    let subtitle = todayMetrics.restingHeartRate > 0 ?
-                        "Resting: \(Int(todayMetrics.restingHeartRate))" : nil
                     
-                    Button { showActivityPopup = true } label: {
-                        HealthMetricCardIsland(
-                            type: .heartRate,
-                            value: todayMetrics.heartRate,
-                            subtitle: subtitle
-                        )
+                    if todayMetrics.distance > 0 {
+                        Button { showActivityPopup = true } label: {
+                            DashboardMetricCard(type: .distance, value: todayMetrics.distance)
+                        }
+                        .buttonStyle(ScaleButtonStyle())
                     }
-                    .buttonStyle(.plain)
+                    
+                    if todayMetrics.heartRate > 0 {
+                        let subtitle = todayMetrics.restingHeartRate > 0 ?
+                            "Resting: \(Int(todayMetrics.restingHeartRate))" : nil
+                        
+                        Button { showActivityPopup = true } label: {
+                            DashboardMetricCard(type: .heartRate, value: todayMetrics.heartRate, subtitle: subtitle)
+                        }
+                        .buttonStyle(ScaleButtonStyle())
+                    }
+                    
+                    if todayMetrics.sleepHours > 0 {
+                        Button { showActivityPopup = true } label: {
+                            DashboardMetricCard(type: .sleep, value: todayMetrics.sleepHours)
+                        }
+                        .buttonStyle(ScaleButtonStyle())
+                    }
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 16)
                 
-                if todayMetrics.sleepHours > 0 {
-                    Button { showActivityPopup = true } label: {
-                        HealthMetricCardIsland(
-                            type: .sleep,
-                            value: todayMetrics.sleepHours,
-                            subtitle: nil
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
+                Divider()
+                    .padding(.horizontal, 16)
                 
                 if filteredActivityWorkouts.isEmpty {
                     EmptyStateView(
@@ -792,21 +789,24 @@ struct ProgressView: View {
                 } else {
                     HStack {
                         Text(selectedCardioType == "All" ? "Recent Workouts" : "\(selectedCardioType) Workouts")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
                             .foregroundColor(contextAccentColor)
                         
                         Spacer()
                         
                         Text("\(filteredActivityWorkouts.count)")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: 13, weight: .bold))
                             .foregroundColor(.secondary)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .padding(.top, 16)
                     .padding(.bottom, 6)
                     
                     ForEach(filteredActivityWorkouts) { workout in
-                        CardioWorkoutCard(workout: workout)
+                        Button { showActivityPopup = true } label: {
+                            DashboardWorkoutRow(workout: workout)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -1030,80 +1030,60 @@ struct ProgressView: View {
                 let totalDuration = workouts.reduce(0) { $0 + $1.duration }
                 let totalCalories = workouts.reduce(0) { $0 + $1.calories }
                 
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 16) {
+                Button {
+                    let haptic = UIImpactFeedbackGenerator(style: .medium)
+                    haptic.impactOccurred()
+                    showActivityPopup = true
+                } label: {
+                    VStack(alignment: .center, spacing: 20) {
+                        // Hero Rings centered
                         if healthViewModel.showActivityRings {
-                            Button {
-                                showActivityPopup = true
-                            } label: {
-                                ActivityRingsView(
-                                    data: rings,
-                                    size: 96,
-                                    lineWidth: 11,
-                                    showLabels: false
-                                )
-                            }
-                            .buttonStyle(.plain)
+                            ActivityRingsView(
+                                data: rings,
+                                size: 160,
+                                lineWidth: 18,
+                                showLabels: true
+                            )
+                            .shadow(color: .black.opacity(0.15), radius: 10, x: 0, y: 5)
+                            .padding(.top, 8)
                         }
                         
-                        VStack(alignment: .leading, spacing: 8) {
-                            HealthMetricRow(
-                                label: "Move",
-                                value: "\(Int(rings.moveCalories))",
-                                unit: "cal",
-                                color: Color(hex: "FF2D55")
-                            )
-                            
-                            HealthMetricRow(
-                                label: "Exercise",
-                                value: "\(Int(rings.exerciseMinutes))",
-                                unit: "min",
-                                color: Color(hex: "32D74B")
-                            )
-                            
-                            HealthMetricRow(
-                                label: "Stand",
-                                value: "\(Int(rings.standHours))",
-                                unit: "hrs",
-                                color: Color(hex: "00D4FF")
-                            )
+                        // Ring breakdown pills
+                        HStack(spacing: 0) {
+                            ringStatPill(icon: "flame.fill", color: Color(hex: "FF2D55"), value: "\(Int(rings.moveCalories))", unit: "CAL")
+                            Spacer()
+                            ringStatPill(icon: "figure.run", color: Color(hex: "34C759"), value: "\(Int(rings.exerciseMinutes))", unit: "MIN")
+                            Spacer()
+                            ringStatPill(icon: "figure.stand", color: Color(hex: "00C7BE"), value: "\(Int(rings.standHours))", unit: "HRS")
                         }
+                        .padding(.horizontal, 10)
                         
-                        Spacer(minLength: 0)
+                        Divider()
+                            .background(Color(UIColor.separator).opacity(0.5))
+                            .padding(.horizontal, 10)
+                        
+                        // Workout summary stats
+                        HStack(spacing: 0) {
+                            workoutStatItem(value: "\(workouts.count)", label: "WORKOUTS", color: contextAccentColor)
+                            Spacer()
+                            workoutStatItem(value: formatMinutes(totalDuration / 60), label: "TOTAL TIME", color: contextAccentColor)
+                            Spacer()
+                            workoutStatItem(value: "\(Int(totalCalories))", label: "ACTIVE CAL", color: contextAccentColor)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 8)
                     }
-                    
-                    HStack(spacing: 12) {
-                        CardioStatPill(
-                            icon: "figure.run",
-                            value: "\(workouts.count)",
-                            label: "workouts",
-                            color: DashboardContext.activity.color
-                        )
-                        
-                        CardioStatPill(
-                            icon: "clock",
-                            value: formatMinutes(totalDuration / 60),
-                            label: "total",
-                            color: DashboardContext.activity.color
-                        )
-                        
-                        CardioStatPill(
-                            icon: "flame",
-                            value: "\(Int(totalCalories))",
-                            label: "cal",
-                            color: DashboardContext.activity.color
-                        )
-                    }
+                    .padding(20)
+                    .background(
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .fill(.ultraThinMaterial)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .strokeBorder(contextAccentColor.opacity(0.2), lineWidth: 1)
+                    )
                 }
-                .padding(16)
-                .background(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(.ultraThinMaterial)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(contextAccentColor.opacity(0.2), lineWidth: 1)
-                )
+                .buttonStyle(ScaleButtonStyle(scale: 0.98))
                 .padding(.vertical, 8)
             } else {
                 VStack(spacing: 12) {
@@ -1157,6 +1137,31 @@ struct ProgressView: View {
             return "\(mins / 60)h \(mins % 60)m"
         }
         return "\(mins)m"
+    }
+    
+    private func ringStatPill(icon: String, color: Color, value: String, unit: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundColor(color)
+            Text(value)
+                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .foregroundColor(.primary)
+            Text(unit)
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .foregroundColor(.secondary)
+        }
+    }
+
+    private func workoutStatItem(value: String, label: String, color: Color) -> some View {
+        VStack(spacing: 4) {
+            Text(value)
+                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .foregroundColor(color)
+            Text(label)
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .foregroundColor(.secondary)
+        }
     }
     
     // MARK: - Progress Chart Content
@@ -1347,63 +1352,121 @@ struct ActivityDetailSheet: View {
     
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
-                    // Large Activity Rings
-                    ActivityRingsCard(data: healthViewModel.activityRings)
+            ZStack {
+                // Background
+                Color.black.edgesIgnoringSafeArea(.all)
+                
+                // Ambient Glowing Orbs
+                GeometryReader { geo in
+                    Circle()
+                        .fill(Color(hex: "FF2D55").opacity(0.25))
+                        .frame(width: geo.size.width * 0.8, height: geo.size.width * 0.8)
+                        .blur(radius: 60)
+                        .offset(x: -geo.size.width * 0.2, y: -geo.size.height * 0.1)
                     
-                    // Health Metrics Grid
-                    let columns = [
-                        GridItem(.flexible(), spacing: 12),
-                        GridItem(.flexible(), spacing: 12)
-                    ]
+                    Circle()
+                        .fill(Color(hex: "34C759").opacity(0.25))
+                        .frame(width: geo.size.width * 0.7, height: geo.size.width * 0.7)
+                        .blur(radius: 60)
+                        .offset(x: geo.size.width * 0.3, y: geo.size.height * 0.2)
                     
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        if healthViewModel.todayMetrics.steps > 0 {
-                            HealthMetricCard(
-                                type: .steps,
-                                value: healthViewModel.todayMetrics.steps
+                    Circle()
+                        .fill(Color(hex: "00C7BE").opacity(0.25))
+                        .frame(width: geo.size.width * 0.6, height: geo.size.width * 0.6)
+                        .blur(radius: 60)
+                        .offset(x: -geo.size.width * 0.1, y: geo.size.height * 0.4)
+                }
+                .ignoresSafeArea()
+                
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 32) {
+                        // Hero Rings Section
+                        VStack(spacing: 30) {
+                            ActivityRingsView(
+                                data: healthViewModel.activityRings,
+                                size: 180,
+                                lineWidth: 22,
+                                showLabels: true
                             )
-                        }
-                        
-                        if healthViewModel.todayMetrics.heartRate > 0 {
-                            HealthMetricCard(
-                                type: .heartRate,
-                                value: healthViewModel.todayMetrics.heartRate,
-                                subtitle: healthViewModel.todayMetrics.restingHeartRate > 0 ?
-                                    "Resting: \(Int(healthViewModel.todayMetrics.restingHeartRate))" : nil
-                            )
-                        }
-                        
-                        if healthViewModel.todayMetrics.sleepHours > 0 {
-                            HealthMetricCard(
-                                type: .sleep,
-                                value: healthViewModel.todayMetrics.sleepHours
-                            )
-                        }
-                        
-                        if healthViewModel.todayMetrics.distance > 0 {
-                            HealthMetricCard(
-                                type: .distance,
-                                value: healthViewModel.todayMetrics.distance
-                            )
-                        }
-                    }
-                    
-                    // Today's Workouts
-                    if !healthViewModel.todayWorkouts.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Today's Workouts")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundColor(.primary)
+                            .shadow(color: .black.opacity(0.4), radius: 20, x: 0, y: 10)
                             
-                            ForEach(healthViewModel.todayWorkouts) { workout in
-                                WorkoutRow(workout: workout)
+                            // Compact ring stats
+                            HStack(spacing: 20) {
+                                ringStatHero(icon: "flame.fill", color: Color(hex: "FF2D55"), value: "\(Int(healthViewModel.activityRings.moveCalories))", goal: "\(Int(healthViewModel.activityRings.moveGoal))", label: "MOVE")
+                                
+                                Divider()
+                                    .background(Color.white.opacity(0.2))
+                                    .frame(height: 40)
+                                
+                                ringStatHero(icon: "figure.run", color: Color(hex: "34C759"), value: "\(Int(healthViewModel.activityRings.exerciseMinutes))", goal: "\(Int(healthViewModel.activityRings.exerciseGoal))", label: "EXERCISE")
+                                
+                                Divider()
+                                    .background(Color.white.opacity(0.2))
+                                    .frame(height: 40)
+                                
+                                ringStatHero(icon: "figure.stand", color: Color(hex: "00C7BE"), value: "\(Int(healthViewModel.activityRings.standHours))", goal: "\(Int(healthViewModel.activityRings.standGoal))", label: "STAND")
+                            }
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 18)
+                            .background(.ultraThinMaterial)
+                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                    .stroke(Color.white.opacity(0.15), lineWidth: 1)
+                            )
+                        }
+                        .padding(.top, 24)
+                        
+                        // Premium Health Metrics Grid
+                        let columns = [
+                            GridItem(.flexible(), spacing: 16),
+                            GridItem(.flexible(), spacing: 16)
+                        ]
+                        
+                        LazyVGrid(columns: columns, spacing: 16) {
+                            if healthViewModel.todayMetrics.steps > 0 {
+                                PremiumMetricCard(type: .steps, value: healthViewModel.todayMetrics.steps)
+                            }
+                            
+                            if healthViewModel.todayMetrics.heartRate > 0 {
+                                PremiumMetricCard(
+                                    type: .heartRate,
+                                    value: healthViewModel.todayMetrics.heartRate,
+                                    subtitle: healthViewModel.todayMetrics.restingHeartRate > 0 ?
+                                        "Resting: \(Int(healthViewModel.todayMetrics.restingHeartRate))" : nil
+                                )
+                            }
+                            
+                            if healthViewModel.todayMetrics.sleepHours > 0 {
+                                PremiumMetricCard(type: .sleep, value: healthViewModel.todayMetrics.sleepHours)
+                            }
+                            
+                            if healthViewModel.todayMetrics.distance > 0 {
+                                PremiumMetricCard(type: .distance, value: healthViewModel.todayMetrics.distance)
                             }
                         }
+                        
+                        // Today's Workouts
+                        if !healthViewModel.todayWorkouts.isEmpty {
+                            VStack(alignment: .leading, spacing: 16) {
+                                Text("TODAY'S WORKOUTS")
+                                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                                    .foregroundColor(.white.opacity(0.6))
+                                    .kerning(1.2)
+                                    .padding(.leading, 8)
+                                
+                                VStack(spacing: 12) {
+                                    ForEach(healthViewModel.todayWorkouts) { workout in
+                                        PremiumWorkoutRow(workout: workout)
+                                    }
+                                }
+                            }
+                            .padding(.top, 8)
+                        }
                     }
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 60)
                 }
-                .padding(20)
             }
             .navigationTitle("Today's Activity")
             .navigationBarTitleDisplayMode(.inline)
@@ -1415,8 +1478,152 @@ struct ActivityDetailSheet: View {
                     .fontWeight(.semibold)
                 }
             }
+            .toolbarBackground(.hidden, for: .navigationBar)
         }
-        .presentationBackground(.regularMaterial)
+        .preferredColorScheme(.dark)
+    }
+    
+    private func ringStatHero(icon: String, color: Color, value: String, goal: String, label: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundColor(color)
+            
+            VStack(spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text(value)
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    Text("/\(goal)")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white.opacity(0.5))
+                }
+                
+                Text(label)
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.4))
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - Premium Metric Card
+struct PremiumMetricCard: View {
+    let type: HealthMetricType
+    let value: Double
+    var subtitle: String? = nil
+    
+    var formattedValue: String {
+        switch type {
+        case .activeCalories, .steps:
+            return value >= 1000 ? String(format: "%.1fk", value / 1000) : "\(Int(value))"
+        case .exerciseTime:
+            return "\(Int(value))"
+        case .heartRate:
+            return "\(Int(value))"
+        case .sleep:
+            let hours = Int(value)
+            let minutes = Int((value - Double(hours)) * 60)
+            return "\(hours)h \(minutes)m"
+        case .distance:
+            return String(format: "%.1f", value)
+        }
+    }
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Image(systemName: type.icon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(Color(hex: type.color))
+                
+                Spacer()
+                
+                Text(type.rawValue.uppercased())
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundColor(.white.opacity(0.5))
+            }
+            
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(formattedValue)
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    
+                    if type != .sleep {
+                        Text(type.unit)
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundColor(.white.opacity(0.6))
+                    }
+                }
+                
+                if let subtitle = subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(Color(hex: type.color).opacity(0.9))
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(Color(hex: type.color).opacity(0.3), lineWidth: 1)
+        )
+    }
+}
+
+// MARK: - Premium Workout Row
+struct PremiumWorkoutRow: View {
+    let workout: WorkoutSummary
+    
+    var body: some View {
+        HStack(spacing: 16) {
+            // Icon
+            ZStack {
+                Circle()
+                    .fill(Color(hex: "32D74B").opacity(0.2))
+                    .frame(width: 52, height: 52)
+                
+                Image(systemName: workout.activityIcon)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundColor(Color(hex: "32D74B"))
+            }
+            
+            // Info
+            VStack(alignment: .leading, spacing: 4) {
+                Text(workout.activityName)
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                
+                Text(workout.startDate, format: .dateTime.hour().minute())
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.white.opacity(0.6))
+            }
+            
+            Spacer()
+            
+            // Stats
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(workout.durationFormatted)
+                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                
+                Text("\(Int(workout.calories)) kcal")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(Color(hex: "FF2D55").opacity(0.9))
+            }
+        }
+        .padding(16)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(Color.white.opacity(0.15), lineWidth: 1)
+        )
     }
 }
 
@@ -1480,19 +1687,19 @@ struct TrainingLoadDetailSheet: View {
                 VStack(spacing: 8) {
                     ZStack {
                         Circle()
-                            .stroke(Color.brandTeal.opacity(0.2), lineWidth: 8)
+                            .stroke(Color.brandColor.opacity(0.2), lineWidth: 8)
                             .frame(width: 80, height: 80)
                         
                         Circle()
                             .trim(from: 0, to: data.strengthLoadContribution / 100)
-                            .stroke(Color.brandTeal, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                            .stroke(LinearGradient.brandGradient, style: StrokeStyle(lineWidth: 8, lineCap: .round))
                             .frame(width: 80, height: 80)
                             .rotationEffect(.degrees(-90))
                         
                         VStack(spacing: 0) {
                             Image(systemName: "dumbbell.fill")
                                 .font(.system(size: 16, weight: .bold))
-                                .foregroundColor(Color.brandTeal)
+                                .foregroundColor(Color.brandColor)
                             Text("\(Int(data.strengthLoadContribution))%")
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
                         }
@@ -1777,7 +1984,7 @@ struct TrainingLoadHistoryChart: View {
                             x: .value("Date", day.date, unit: .day),
                             y: .value("Load", day.strengthLoad)
                         )
-                        .foregroundStyle(Color.brandTeal.gradient)
+                        .foregroundStyle(LinearGradient.brandGradient)
                         .cornerRadius(3)
                         
                         // Cardio bars stacked on top
@@ -1824,7 +2031,7 @@ struct TrainingLoadHistoryChart: View {
                                 
                                 // Strength (bottom)
                                 RoundedRectangle(cornerRadius: 2)
-                                    .fill(Color.brandTeal)
+                                    .fill(LinearGradient.brandGradient)
                                     .frame(height: max(CGFloat(day.strengthLoad / maxLoad) * 100, day.strengthLoad > 0 ? 4 : 0))
                             }
                             .frame(maxHeight: 120)
@@ -1846,7 +2053,7 @@ struct TrainingLoadHistoryChart: View {
             HStack(spacing: 16) {
                 HStack(spacing: 6) {
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(Color.brandTeal)
+                        .fill(LinearGradient.brandGradient)
                         .frame(width: 12, height: 12)
                     Text("Strength")
                         .font(.system(size: 11, weight: .medium))
@@ -2324,5 +2531,127 @@ struct CardioStatPill: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(color.opacity(0.1))
         )
+    }
+}
+
+// MARK: - Dashboard Metric Card
+struct DashboardMetricCard: View {
+    let type: HealthMetricType
+    let value: Double
+    var subtitle: String? = nil
+    
+    var formattedValue: String {
+        switch type {
+        case .activeCalories, .steps:
+            return value >= 1000 ? String(format: "%.1fk", value / 1000) : "\(Int(value))"
+        case .exerciseTime:
+            return "\(Int(value))"
+        case .heartRate:
+            return "\(Int(value))"
+        case .sleep:
+            let hours = Int(value)
+            let minutes = Int((value - Double(hours)) * 60)
+            return "\(hours)h \(minutes)m"
+        case .distance:
+            return String(format: "%.1f", value)
+        }
+    }
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Image(systemName: type.icon)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(Color(hex: type.color))
+                
+                Spacer()
+                
+                Text(type.rawValue.uppercased())
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .foregroundColor(.secondary)
+            }
+            
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text(formattedValue)
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundColor(.primary)
+                    
+                    if type != .sleep {
+                        Text(type.unit)
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                
+                if let subtitle = subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(UIColor.secondarySystemGroupedBackground))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color(UIColor.separator).opacity(0.3), lineWidth: 0.5)
+        )
+    }
+}
+
+// MARK: - Dashboard Workout Row
+struct DashboardWorkoutRow: View {
+    let workout: WorkoutSummary
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                // Icon
+                ZStack {
+                    Circle()
+                        .fill(Color(hex: "32D74B").opacity(0.15))
+                        .frame(width: 44, height: 44)
+                    
+                    Image(systemName: workout.activityIcon)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(Color(hex: "32D74B"))
+                }
+                
+                // Info
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(workout.activityName)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundColor(.primary)
+                    
+                    Text(workout.startDate, format: .dateTime.month().day().hour().minute())
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+                
+                // Stats
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text(workout.durationFormatted)
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .foregroundColor(.primary)
+                    
+                    Text("\(Int(workout.calories)) kcal")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(Color(hex: "FF2D55"))
+                }
+            }
+            .padding(.vertical, 12)
+            .padding(.horizontal, 16)
+            .contentShape(Rectangle())
+            
+            Divider()
+                .padding(.leading, 16)
+        }
     }
 }

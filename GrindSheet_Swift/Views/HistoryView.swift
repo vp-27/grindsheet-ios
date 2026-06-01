@@ -195,7 +195,7 @@ struct HistoryView: View {
         HStack(alignment: .center, spacing: 10) {
             Text("History")
                 .font(.brandTitle(size: 34))
-                .foregroundColor(.brandTeal)
+                .foregroundColor(.brandColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
 
@@ -248,7 +248,7 @@ struct HistoryView: View {
                     }
                 }
             }
-            .themeBackground(.brandTeal)
+            .themeBackground(.brandColor)
             .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 applyPendingCalendarExpansionIfNeeded()

@@ -29,8 +29,12 @@ extension Color {
     }
     
     // MARK: - Brand Colors (Coral-Orange - clear separation from Apple Green)
-    static let brandTeal = Color(hex: "FF6B35")  // Vibrant Coral-Orange (legacy name kept for compatibility)
-    static let brandTealDark = Color(hex: "E84A23")  // Deep Coral
+    static let brandColor = Color(hex: "FF6B35")  // Vibrant Coral-Orange (Vibrant Accent)
+    static let brandColorDark = Color(hex: "E84A23")  // Deep Coral
+    
+    // Legacy support for older code compatibility
+    static let brandTeal = brandColor
+    static let brandTealDark = brandColorDark
     
     // MARK: - Category Colors (matching PWA)
     // Arms - Blue
@@ -111,13 +115,22 @@ extension Color {
     static let brandBackground = Color(UIColor { traitCollection in
         switch traitCollection.userInterfaceStyle {
         case .dark:
-            // Very dark version of brandTeal (FF6B35) for dark mode
+            // Very dark version of brandColor (FF6B35) for dark mode
             return UIColor(red: 26/255.0, green: 11/255.0, blue: 5/255.0, alpha: 1.0)
         default:
-            // Very light version of brandTeal (FF6B35) for light mode
+            // Very light version of brandColor (FF6B35) for light mode
             return UIColor(red: 255/255.0, green: 248/255.0, blue: 242/255.0, alpha: 1.0)
         }
     })
+}
+
+// MARK: - Gradient Extensions
+extension LinearGradient {
+    static let brandGradient = LinearGradient(
+        colors: [.brandColor, .brandColorDark],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
 }
 
 // MARK: - View Extensions

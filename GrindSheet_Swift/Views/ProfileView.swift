@@ -35,7 +35,7 @@ struct ProfileView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 100)
             }
-            .themeBackground(.brandTeal)
+            .themeBackground(.brandColor)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.large)
             .alert("Sign Out", isPresented: $showLogoutConfirmation) {
@@ -59,7 +59,7 @@ struct ProfileView: View {
                 Circle()
                     .fill(
                         LinearGradient(
-                            colors: [Color.brandTeal.opacity(0.3), Color.brandTeal.opacity(0.1)],
+                            colors: [Color.brandColor.opacity(0.3), Color.brandColor.opacity(0.1)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -72,7 +72,7 @@ struct ProfileView: View {
                     
                     Text(initials)
                         .font(.system(size: 32, weight: .bold))
-                        .foregroundColor(.brandTeal)
+                        .foregroundColor(.brandColor)
                 }
             }
             
@@ -261,7 +261,7 @@ struct ProfileView: View {
     // MARK: - Stats Section
     private var statsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SettingsSectionHeader(icon: "chart.bar.fill", iconColor: .brandTeal, title: "Your Stats")
+            SettingsSectionHeader(icon: "chart.bar.fill", iconColor: .brandColor, title: "Your Stats")
             
             VStack(spacing: 0) {
                 SettingsStatsRow(
@@ -387,10 +387,15 @@ struct ThemeOption: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(isSelected ? Color.brandTeal : Color(UIColor.tertiarySystemBackground))
-            )
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(LinearGradient.brandGradient)
+                } else {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color(UIColor.tertiarySystemBackground))
+                }
+            }
         }
         .buttonStyle(.plain)
         .animation(.spring(response: 0.3), value: isSelected)
@@ -407,9 +412,9 @@ struct SettingsStatsRow: View {
         HStack(spacing: 14) {
             Image(systemName: icon)
                 .font(.system(size: 18))
-                .foregroundColor(.brandTeal)
+                .foregroundColor(.brandColor)
                 .frame(width: 36, height: 36)
-                .background(Color.brandTeal.opacity(0.12))
+                .background(Color.brandColor.opacity(0.12))
                 .clipShape(Circle())
             
             Text(title)

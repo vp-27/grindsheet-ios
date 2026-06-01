@@ -16,7 +16,7 @@ struct ExerciseDetailView: View {
             
             Image(systemName: "arrow.left.circle.fill")
                 .font(.system(size: 60))
-                .foregroundColor(.brandTeal)
+                .foregroundColor(.brandColor)
             
             Text("Select an Exercise")
                 .font(.system(size: 24, weight: .bold))
@@ -34,7 +34,7 @@ struct ExerciseDetailView: View {
                     .foregroundColor(.black)
                     .padding(.horizontal, 32)
                     .padding(.vertical, 14)
-                    .background(Color.brandTeal)
+                    .background(LinearGradient.brandGradient)
                     .clipShape(Capsule())
             }
             .padding(.top, 16)
@@ -42,7 +42,7 @@ struct ExerciseDetailView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .themeBackground(.brandTeal)
+        .themeBackground(.brandColor)
         .navigationTitle("Log Workout")
         .navigationBarTitleDisplayMode(.inline)
     }

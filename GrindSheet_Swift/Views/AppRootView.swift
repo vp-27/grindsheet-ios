@@ -101,7 +101,7 @@ struct AppRootView: View {
                     }
                     .tag(Tab.search)
             }
-            .tint(.brandTeal)
+            .tint(.brandColor)
             .onChange(of: selectedTab) { oldValue, newValue in
                 // If spacer tab is somehow selected, revert to previous
                 if newValue == .spacer {
@@ -151,9 +151,9 @@ struct AppRootView: View {
         }) {
             ZStack {
                 Circle()
-                    .fill(Color.brandTeal)
+                    .fill(LinearGradient.brandGradient)
                     .frame(width: 50, height: 50)
-                    .shadow(color: Color.brandTeal.opacity(0.3), radius: 6, x: 0, y: 3)
+                    .shadow(color: Color.brandColor.opacity(0.35), radius: 8, x: 0, y: 4)
                 
                 Image(systemName: "plus")
                 .font(.system(size: 22, weight: .semibold))
@@ -227,7 +227,7 @@ struct AddLogSheet: View {
             let index = appViewModel.categories.firstIndex(where: { $0.id == category.id }) ?? 0
             return Color.categoryColor(for: index)
         }
-        return .brandTeal
+        return .brandColor
     }
     
     var body: some View {
@@ -564,7 +564,7 @@ struct AddLogSheet: View {
                     let index = appViewModel.categories.firstIndex(where: { $0.id == category.id }) ?? 0
                     return Color.categoryColor(for: index)
                 }
-                return .brandTeal
+                return .brandColor
             }()
             
             Button(action: createExercise) {

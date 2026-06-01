@@ -99,7 +99,7 @@ struct TournamentView: View {
             let index = appViewModel.categories.firstIndex { $0.id == categoryId } ?? 0
             return Color.categoryColor(for: index)
         }
-        return .brandTeal
+        return .brandColor
     }
     var body: some View {
         NavigationStack {
@@ -461,12 +461,12 @@ struct UserAvatarView: View {
     private var avatarPlaceholder: some View {
         ZStack {
             Circle()
-                .fill(Color.brandTeal.opacity(0.2))
+                .fill(Color.brandColor.opacity(0.2))
                 .frame(width: size, height: size)
             
             Text(String(user.name.prefix(1)).uppercased())
                 .font(.system(size: size * 0.4, weight: .semibold))
-                .foregroundColor(.brandTeal)
+                .foregroundColor(.brandColor)
         }
     }
 }
@@ -478,7 +478,7 @@ struct PRRecordCard: View {
     let categories: [Category]
     
     private var categoryColor: Color {
-        guard let index = entry.categoryIndex else { return .brandTeal }
+        guard let index = entry.categoryIndex else { return .brandColor }
         return Color.categoryColor(for: index)
     }
     

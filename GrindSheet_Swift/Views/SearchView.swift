@@ -197,6 +197,7 @@ struct SearchView: View {
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundColor(.secondary)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -220,6 +221,7 @@ struct SearchView: View {
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundColor(.secondary)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -279,6 +281,7 @@ struct SearchView: View {
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundColor(.secondary)
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -302,6 +305,7 @@ struct SearchView: View {
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundColor(.secondary.opacity(0.5))
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -319,7 +323,7 @@ struct SearchView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .themeBackground(.brandTeal)
+        .themeBackground(.brandColor)
     }
 
     private var resultsList: some View {
@@ -356,7 +360,7 @@ struct SearchView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .themeBackground(.brandTeal)
+        .themeBackground(.brandColor)
     }
 
     private func exerciseResultRow(_ exercise: Exercise) -> some View {

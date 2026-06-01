@@ -12,7 +12,7 @@ struct CompeteView: View {
             VStack(spacing: 18) {
                 Image(systemName: "trophy.fill")
                     .font(.system(size: 44, weight: .semibold))
-                    .foregroundStyle(Color.brandTeal)
+                    .foregroundStyle(LinearGradient.brandGradient)
 
                 Text("Compete")
                     .font(.system(size: 28, weight: .bold, design: .rounded))
@@ -22,7 +22,7 @@ struct CompeteView: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .themeBackground(.brandTeal)
+            .themeBackground(.brandColor)
             .navigationTitle("Compete")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
