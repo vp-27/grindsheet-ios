@@ -1,4 +1,5 @@
 import Foundation
+import os
 import HealthKit
 import Combine
 
@@ -48,18 +49,34 @@ class HealthViewModel: ObservableObject {
         self.showTrainingLoad = UserDefaults.standard.object(forKey: "showTrainingLoad") as? Bool ?? true
         self.showActivityRings = UserDefaults.standard.object(forKey: "showActivityRings") as? Bool ?? true
         
-        // Check actual authorization status from HealthKit (persists across app restarts)
-        self.isAuthorized = healthService.checkAuthorizationStatus()
-        
-        // If we were previously enabled and are authorized, fetch data
-        if isHealthEnabled && isAuthorized {
-            Task {
-                await fetchAllHealthData()
-            }
-        }
+        // Start from the last known answer so the UI doesn't flicker, then confirm with HealthKit
+        self.isAuthorized = UserDefaults.standard.bool(forKey: Self.authRequestedKey)
+        Task { await refreshAuthorizationStatus() }
+    }
+    
+    /// Clears fetched data on sign-out (user preferences are device-level and are kept).
+    func reset() {
+        activityRings = .empty
+        todayMetrics = .empty
+        trainingLoad = .empty
+        recentWorkouts = []
+        todayWorkouts = []
+        workoutDatesForStreak = []
     }
     
     // MARK: - Authorization
+    
+    private static let authRequestedKey = "healthKitAuthorizationRequested"
+    
+    /// Re-checks with HealthKit whether the permission sheet has already been answered.
+    func refreshAuthorizationStatus() async {
+        let requested = await healthService.hasRequestedAuthorization()
+        isAuthorized = requested
+        UserDefaults.standard.set(requested, forKey: Self.authRequestedKey)
+        if isHealthEnabled && requested {
+            await fetchAllHealthData()
+        }
+    }
     
     var isHealthDataAvailable: Bool {
         healthService.isHealthDataAvailable
@@ -74,6 +91,7 @@ class HealthViewModel: ObservableObject {
         do {
             try await healthService.requestAuthorization()
             isAuthorized = true
+            UserDefaults.standard.set(true, forKey: Self.authRequestedKey)
             isHealthEnabled = true
             // Fetch data after authorization
             await fetchAllHealthData()
@@ -124,7 +142,7 @@ class HealthViewModel: ObservableObject {
                 )
             }
         } catch {
-            print("Error fetching activity rings: \(error)")
+            Log.health.error("Error fetching activity rings: \(error.localizedDescription, privacy: .public)")
         }
     }
     
@@ -134,43 +152,43 @@ class HealthViewModel: ObservableObject {
         do {
             metrics.activeCalories = try await healthService.fetchActiveCalories()
         } catch {
-            print("Error fetching calories: \(error)")
+            Log.health.error("Error fetching calories: \(error.localizedDescription, privacy: .public)")
         }
         
         do {
             metrics.steps = try await healthService.fetchSteps()
         } catch {
-            print("Error fetching steps: \(error)")
+            Log.health.error("Error fetching steps: \(error.localizedDescription, privacy: .public)")
         }
         
         do {
             metrics.exerciseMinutes = try await healthService.fetchExerciseMinutes()
         } catch {
-            print("Error fetching exercise: \(error)")
+            Log.health.error("Error fetching exercise: \(error.localizedDescription, privacy: .public)")
         }
         
         do {
             metrics.heartRate = try await healthService.fetchAverageHeartRate()
         } catch {
-            print("Error fetching heart rate: \(error)")
+            Log.health.error("Error fetching heart rate: \(error.localizedDescription, privacy: .public)")
         }
         
         do {
             metrics.restingHeartRate = try await healthService.fetchRestingHeartRate()
         } catch {
-            print("Error fetching resting HR: \(error)")
+            Log.health.error("Error fetching resting HR: \(error.localizedDescription, privacy: .public)")
         }
         
         do {
             metrics.sleepHours = try await healthService.fetchSleepHours()
         } catch {
-            print("Error fetching sleep: \(error)")
+            Log.health.error("Error fetching sleep: \(error.localizedDescription, privacy: .public)")
         }
         
         do {
             metrics.distance = try await healthService.fetchDistance()
         } catch {
-            print("Error fetching distance: \(error)")
+            Log.health.error("Error fetching distance: \(error.localizedDescription, privacy: .public)")
         }
         
         todayMetrics = metrics
@@ -194,7 +212,7 @@ class HealthViewModel: ObservableObject {
             let workouts = try await healthService.fetchWorkoutsForTrainingLoad()
             trainingLoad = TrainingLoadData.calculate(from: workouts, exerciseLogs: exerciseLogsForLoad)
         } catch {
-            print("Error fetching training load: \(error)")
+            Log.health.error("Error fetching training load: \(error.localizedDescription, privacy: .public)")
             // Even if HealthKit fails, calculate from exercise logs only
             trainingLoad = TrainingLoadData.calculate(from: [], exerciseLogs: exerciseLogsForLoad)
         }
@@ -206,7 +224,7 @@ class HealthViewModel: ObservableObject {
             let workouts = try await healthService.fetchWorkoutsForStreak(days: 365)
             recentWorkouts = workouts.map { WorkoutSummary(from: $0) }
         } catch {
-            print("Error fetching workouts: \(error)")
+            Log.health.error("Error fetching workouts: \(error.localizedDescription, privacy: .public)")
         }
     }
     
@@ -215,7 +233,7 @@ class HealthViewModel: ObservableObject {
             let workouts = try await healthService.fetchWorkouts(for: Date())
             todayWorkouts = workouts.map { WorkoutSummary(from: $0) }
         } catch {
-            print("Error fetching today's workouts: \(error)")
+            Log.health.error("Error fetching today's workouts: \(error.localizedDescription, privacy: .public)")
         }
     }
     
@@ -229,7 +247,7 @@ class HealthViewModel: ObservableObject {
             let dates = Set(workouts.map { calendar.startOfDay(for: $0.startDate) })
             workoutDatesForStreak = dates
         } catch {
-            print("Error fetching workout dates for streak: \(error)")
+            Log.health.error("Error fetching workout dates for streak: \(error.localizedDescription, privacy: .public)")
         }
     }
     

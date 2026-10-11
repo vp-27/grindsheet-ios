@@ -1,6 +1,5 @@
 import SwiftUI
 import Charts
-import Auth
 
 struct ExerciseDetailView: View {
     @EnvironmentObject var appViewModel: AppViewModel
@@ -13,30 +12,25 @@ struct ExerciseDetailView: View {
     @State private var showLogSheet = false
     @State private var editingLog: ExerciseLog? = nil
     @State private var logToDelete: ExerciseLog? = nil
-    @State private var showDeleteConfirmation = false
+    
+    // Cached chart series (rebuilt only when the timeframe or data changes, not on every scrub tick)
+    @State private var chartData: [ProgressChartDataPoint] = []
+    @State private var hasLoadedChart = false
+    @State private var historyRowHeights: [UUID: CGFloat] = [:]
     
     // Chart scrubbing state
     @State private var selectedChartPoint: ProgressChartDataPoint? = nil
     @State private var scrubHaptics = ScrubHaptics()
     @State private var clearSelectionTask: Task<Void, Never>?
     
-    // Get category for this exercise
-    private var category: Category? {
-        appViewModel.categories.first { $0.id == exercise.categoryId }
-    }
-    
-    // Get category color
+    // Category colour (single source of truth lives in AppViewModel)
     private var categoryColor: Color {
-        guard let category = category else { return .primary }
-        let index = appViewModel.categories.firstIndex(where: { $0.id == category.id }) ?? 0
-        return Color.categoryColor(for: index)
+        appViewModel.categoryColor(forCategoryId: exercise.categoryId)
     }
     
-    // Exercise logs for this exercise
+    // Exercise logs for this exercise, newest first
     private var exerciseLogs: [ExerciseLog] {
-        appViewModel.exerciseLogs
-            .filter { $0.exerciseId == exercise.id }
-            .sorted { $0.timestamp > $1.timestamp }
+        appViewModel.logsByExercise[exercise.id] ?? []
     }
     
     // Progress data
@@ -44,9 +38,9 @@ struct ExerciseDetailView: View {
         appViewModel.calculateProgress(for: exercise.id)
     }
     
-    // Chart data
-    private var chartData: [ProgressChartDataPoint] {
-        appViewModel.getExerciseProgressChartData(exerciseId: exercise.id, timeframe: timeframe)
+    private func refreshChart() {
+        chartData = appViewModel.getExerciseProgressChartData(exerciseId: exercise.id, timeframe: timeframe)
+        hasLoadedChart = true
     }
     
     // Calculate timeframe gain
@@ -79,52 +73,27 @@ struct ExerciseDetailView: View {
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Done") { dismiss() }
+            }
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button(action: { showLogSheet = true }) {
                     Image(systemName: "plus")
                         .font(.system(size: 18, weight: .medium))
                         .foregroundColor(categoryColor)
                 }
+                .accessibilityLabel("Log \(exercise.name)")
             }
         }
+        .onAppear { refreshChart() }
+        .onChange(of: timeframe) { _, _ in refreshChart() }
+        .onChange(of: appViewModel.dataRevision) { _, _ in refreshChart() }
         .sheet(isPresented: $showLogSheet) {
             AddLogSheet(isPresented: $showLogSheet, preselectedExercise: exercise)
                 .environmentObject(appViewModel)
                 .environmentObject(authViewModel)
         }
-        .sheet(item: $editingLog) { log in
-            EditLogSheet(
-                log: log,
-                exerciseName: exercise.name,
-                categoryColor: categoryColor,
-                onSave: { weight, note in
-                    Task {
-                        if let userId = authViewModel.user?.id {
-                            await appViewModel.updateLog(id: log.id, userId: userId, weight: weight, note: note)
-                        }
-                    }
-                }
-            )
-            .presentationDetents([.medium])
-            .presentationDragIndicator(.visible)
-        }
-        .alert("Delete Log", isPresented: $showDeleteConfirmation) {
-            Button("Cancel", role: .cancel) {
-                logToDelete = nil
-            }
-            Button("Delete", role: .destructive) {
-                if let log = logToDelete {
-                    Task {
-                        if let userId = authViewModel.user?.id {
-                            await appViewModel.deleteLog(id: log.id, userId: userId)
-                        }
-                    }
-                }
-                logToDelete = nil
-            }
-        } message: {
-            Text("Are you sure you want to delete this log? This action cannot be undone.")
-        }
+        .logActions(editing: $editingLog, deleting: $logToDelete)
     }
     
     // MARK: - Chart Section
@@ -134,7 +103,7 @@ struct ExerciseDetailView: View {
             HStack(alignment: .center) {
                 if let gain = timeframeGain {
                     Text(gain.signedPercentage)
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .scaledFont(size: 22, weight: .bold, design: .rounded)
                         .foregroundColor(gain >= 0 ? .positiveGain : .negativeGain)
                 }
                 
@@ -145,7 +114,9 @@ struct ExerciseDetailView: View {
             }
             .padding(.horizontal, 20)
             
-            if chartData.isEmpty {
+            if !hasLoadedChart {
+                Color.clear.frame(height: 180)
+            } else if chartData.isEmpty {
                 // Empty state
                 VStack(spacing: 16) {
                     Image(systemName: "chart.line.uptrend.xyaxis")
@@ -153,17 +124,17 @@ struct ExerciseDetailView: View {
                         .foregroundColor(.secondary.opacity(0.4))
                     
                     Text("No progress data yet")
-                        .font(.system(size: 16, weight: .medium))
+                        .scaledFont(size: 16, weight: .medium)
                         .foregroundColor(.primary)
                     
                     Text("Log your first weight to start tracking!")
-                        .font(.system(size: 14))
+                        .scaledFont(size: 14)
                         .foregroundColor(.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 180)
                 .padding(.horizontal, 20)
-                .categoryCard(color: categoryColor, cornerRadius: 16)
+                .appCard(tint: categoryColor)
             } else {
                 // Chart with scrubbing
                 let sortedChartData = chartData.sorted { $0.date < $1.date }
@@ -302,6 +273,7 @@ struct ExerciseDetailView: View {
                 ScrubbableStatCard(
                     date: selected.date,
                     weight: weight,
+                    unit: appViewModel.weightUnit.symbol,
                     color: categoryColor
                 )
                 .transition(.opacity.combined(with: .scale(scale: 0.95)))
@@ -309,7 +281,8 @@ struct ExerciseDetailView: View {
                 // Default current weight
                 StatValueCard(
                     label: "Current",
-                    value: progress?.currentWeight ?? 0,
+                    value: appViewModel.weightUnit.fromLbs(progress?.currentWeight ?? 0),
+                    unit: appViewModel.weightUnit.symbol,
                     color: categoryColor
                 )
                 .transition(.opacity.combined(with: .scale(scale: 0.95)))
@@ -318,7 +291,8 @@ struct ExerciseDetailView: View {
             // Personal Record Card
             StatValueCard(
                 label: "Record",
-                value: progress?.personalRecord ?? 0,
+                value: appViewModel.weightUnit.fromLbs(progress?.personalRecord ?? 0),
+                unit: appViewModel.weightUnit.symbol,
                 color: .orange,
                 icon: "trophy.fill"
             )
@@ -328,46 +302,48 @@ struct ExerciseDetailView: View {
     
     // MARK: - History Section
     private var historySection: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let rows = Array(exerciseLogs.prefix(10))
+        
+        return VStack(alignment: .leading, spacing: 14) {
             Text("Recent History")
-                .font(.system(size: 18, weight: .semibold))
+                .font(.brandHeading(size: 20))
                 .foregroundColor(.primary)
             
-            if exerciseLogs.isEmpty {
+            if rows.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "clock")
                         .font(.system(size: 32))
                         .foregroundColor(.secondary.opacity(0.4))
                     
                     Text("No history yet")
-                        .font(.system(size: 15, weight: .medium))
+                        .scaledFont(size: 15, weight: .medium)
                         .foregroundColor(.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 32)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(.ultraThinMaterial)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(categoryColor.opacity(0.2), lineWidth: 1)
-                )
+                .appCard(tint: categoryColor)
             } else {
-                // Use native List for proper swipe actions
+                // Native List for proper swipe actions. It can't size itself inside a
+                // ScrollView, so each row reports its height and the List is sized to fit.
                 List {
-                    ForEach(exerciseLogs.prefix(10)) { log in
-                        ExerciseDetailLogRow(
+                    ForEach(rows) { log in
+                        LogEntryRow(
                             log: log,
-                            categoryColor: categoryColor
+                            title: log.timestamp.formatted(.dateTime.month(.abbreviated).day()),
+                            accent: categoryColor
                         )
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                        .padding(14)
+                        .background(
+                            GeometryReader { geo in
+                                Color.clear.preference(key: LogRowHeightKey.self, value: [log.id: geo.size.height])
+                            }
+                        )
+                        .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) {
                                 logToDelete = log
-                                showDeleteConfirmation = true
                             } label: {
                                 Label("Delete", systemImage: "trash")
                             }
@@ -389,25 +365,36 @@ struct ExerciseDetailView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .scrollDisabled(true)
-                .frame(minHeight: CGFloat(min(exerciseLogs.count, 10)) * 80)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(.ultraThinMaterial)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(categoryColor.opacity(0.2), lineWidth: 1)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .onPreferenceChange(LogRowHeightKey.self) { historyRowHeights = $0 }
+                .frame(height: historyListHeight(for: rows))
+                .appCard(tint: categoryColor)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
             }
         }
+    }
+    
+    /// Measured height once every row has reported in; a generous estimate until then.
+    private func historyListHeight(for rows: [ExerciseLog]) -> CGFloat {
+        let measured = rows.compactMap { historyRowHeights[$0.id] }
+        if measured.count == rows.count {
+            return measured.reduce(0, +)
+        }
+        return rows.reduce(0) { $0 + ($1.note?.isEmpty == false ? 150 : 100) }
+    }
+}
+
+private struct LogRowHeightKey: PreferenceKey {
+    static var defaultValue: [UUID: CGFloat] = [:]
+    static func reduce(value: inout [UUID: CGFloat], nextValue: () -> [UUID: CGFloat]) {
+        value.merge(nextValue()) { _, new in new }
     }
 }
 
 // MARK: - Stat Value Card
 struct StatValueCard: View {
     let label: String
-    let value: Double
+    let value: Double          // already in the display unit
+    let unit: String
     let color: Color
     var icon: String? = nil
     
@@ -424,16 +411,16 @@ struct StatValueCard: View {
                         .frame(width: 8, height: 8)
                 }
                 Text(label)
-                    .font(.system(size: 13, weight: .medium))
+                    .scaledFont(size: 13, weight: .medium)
                     .foregroundColor(.secondary)
             }
             
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(value, specifier: "%.0f")")
-                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                Text(WeightUnit.formatValue(value))
+                    .scaledFont(size: 32, weight: .bold, design: .rounded)
                     .foregroundColor(.primary)
-                Text("lbs")
-                    .font(.system(size: 14))
+                Text(unit)
+                    .scaledFont(size: 14)
                     .foregroundColor(.secondary)
             }
         }
@@ -446,7 +433,8 @@ struct StatValueCard: View {
 // MARK: - Scrubbable Stat Card (shows date and weight when scrubbing chart)
 struct ScrubbableStatCard: View {
     let date: Date
-    let weight: Double
+    let weight: Double         // already in the display unit
+    let unit: String
     let color: Color
     
     var body: some View {
@@ -457,16 +445,16 @@ struct ScrubbableStatCard: View {
                     .font(.system(size: 11))
                     .foregroundColor(color)
                 Text(date, format: .dateTime.month(.abbreviated).day().year())
-                    .font(.system(size: 13, weight: .medium))
+                    .scaledFont(size: 13, weight: .medium)
                     .foregroundColor(color)
             }
             
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(weight, specifier: "%.0f")")
-                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                Text(WeightUnit.formatValue(weight))
+                    .scaledFont(size: 32, weight: .bold, design: .rounded)
                     .foregroundColor(.primary)
-                Text("lbs")
-                    .font(.system(size: 14))
+                Text(unit)
+                    .scaledFont(size: 14)
                     .foregroundColor(.secondary)
             }
         }
@@ -480,54 +468,5 @@ struct ScrubbableStatCard: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(color.opacity(0.3), lineWidth: 1)
         )
-    }
-}
-
-// MARK: - Exercise Detail Log Row (consistent with History page)
-struct ExerciseDetailLogRow: View {
-    let log: ExerciseLog
-    let categoryColor: Color
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Date/time row
-            HStack {
-                Text(log.timestamp, format: .dateTime.month(.abbreviated).day())
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(categoryColor)
-                
-                Spacer()
-                
-                Text(log.timestamp, format: .dateTime.hour().minute())
-                    .font(.system(size: 13))
-                    .foregroundColor(.secondary)
-            }
-            
-            // Weight row
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(log.weight.formatted())
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
-                    .foregroundColor(.primary)
-                Text("lbs")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.secondary)
-            }
-            
-            // Note (full display, not truncated)
-            if let note = log.note, !note.isEmpty {
-                Text(note)
-                    .font(.system(size: 14))
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color(UIColor.tertiarySystemFill))
-                    )
-            }
-        }
-        .padding(14)
     }
 }

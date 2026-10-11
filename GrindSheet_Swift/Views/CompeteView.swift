@@ -231,8 +231,7 @@ struct CompeteView: View {
         HStack(spacing: 0) {
             ForEach(CompeteContext.allCases, id: \.self) { context in
                 Button(action: {
-                    let impact = UISelectionFeedbackGenerator()
-                    impact.selectionChanged()
+                    Haptics.selection()
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                         competeContext = context
                     }
@@ -329,8 +328,7 @@ struct CompeteView: View {
                 
                 // Guide Button
                 Button {
-                    let impact = UIImpactFeedbackGenerator(style: .medium)
-                    impact.impactOccurred()
+                    Haptics.primary()
                     showRulebook = true
                 } label: {
                     HStack(spacing: 4) {
@@ -520,8 +518,7 @@ struct CompeteView: View {
             // Point breakdown expansion row
             VStack(spacing: 0) {
                 Button(action: {
-                    let impact = UIImpactFeedbackGenerator(style: .light)
-                    impact.impactOccurred()
+                    Haptics.tap()
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                         expandedParticipantId = isExpanded ? nil : participant.userId
                     }

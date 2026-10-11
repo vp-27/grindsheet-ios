@@ -5,7 +5,7 @@ struct ProfileView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var appViewModel: AppViewModel
     @EnvironmentObject var healthViewModel: HealthViewModel
-    @Environment(\.colorScheme) var colorScheme
+    @Environment(\.dismiss) private var dismiss
     
     @State private var showLogoutConfirmation = false
     @AppStorage("preferredColorScheme") private var preferredColorScheme: String = "system"
@@ -23,6 +23,9 @@ struct ProfileView: View {
                     // Appearance Section
                     appearanceSection
                     
+                    // Units Section
+                    unitsSection
+                    
                     // Stats Section
                     statsSection
                     
@@ -37,7 +40,12 @@ struct ProfileView: View {
             }
             .themeBackground(.brandColor)
             .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
             .alert("Sign Out", isPresented: $showLogoutConfirmation) {
                 Button("Cancel", role: .cancel) { }
                 Button("Sign Out", role: .destructive) {
@@ -66,12 +74,9 @@ struct ProfileView: View {
                     )
                     .frame(width: 90, height: 90)
                 
-                if let user = authViewModel.user {
-                    let name = extractString(from: user.userMetadata["name"]) ?? "User"
-                    let initials = String(name.prefix(2)).uppercased()
-                    
-                    Text(initials)
-                        .font(.system(size: 32, weight: .bold))
+                if authViewModel.user != nil {
+                    Text(authViewModel.initials)
+                        .scaledFont(size: 32, weight: .bold)
                         .foregroundColor(.brandColor)
                 }
             }
@@ -79,26 +84,25 @@ struct ProfileView: View {
             // Name & Email
             if let user = authViewModel.user {
                 VStack(spacing: 4) {
-                    Text(extractString(from: user.userMetadata["name"]) ?? "User")
-                        .font(.system(size: 22, weight: .bold))
+                    Text(authViewModel.displayName)
+                        .scaledFont(size: 22, weight: .bold)
                         .foregroundColor(.primary)
                     
                     Text(user.email ?? "")
-                        .font(.system(size: 14))
+                        .scaledFont(size: 14)
                         .foregroundColor(.secondary)
                 }
             }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 28)
-        .background(Color(UIColor.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .appCard(cornerRadius: Radius.xl)
     }
     
     // MARK: - Apple Health Section
     private var healthSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SettingsSectionHeader(icon: "heart.fill", iconColor: Color(hex: "FF2D55"), title: "Apple Health")
+            SettingsSectionHeader(icon: "heart.fill", iconColor: Color.ringMove, title: "Apple Health")
             
             VStack(spacing: 0) {
                 // Connection status / Connect button
@@ -108,14 +112,14 @@ struct ProfileView: View {
                         HStack(spacing: 14) {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: 22))
-                                .foregroundColor(Color(hex: "34C759"))
+                                .foregroundColor(Color.ringExercise)
                             
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Connected")
-                                    .font(.system(size: 16, weight: .medium))
+                                    .scaledFont(size: 16, weight: .medium)
                                     .foregroundColor(.primary)
                                 Text("Health data is syncing")
-                                    .font(.system(size: 12))
+                                    .scaledFont(size: 12)
                                     .foregroundColor(.secondary)
                             }
                             
@@ -129,7 +133,7 @@ struct ProfileView: View {
                         // Show Activity Rings toggle
                         HealthSettingsToggle(
                             icon: "circle.circle",
-                            iconColor: Color(hex: "FF2D55"),
+                            iconColor: Color.ringMove,
                             title: "Activity Rings",
                             subtitle: "Show rings on dashboard",
                             isOn: $healthViewModel.showActivityRings
@@ -158,7 +162,7 @@ struct ProfileView: View {
                                     Circle()
                                         .fill(
                                             LinearGradient(
-                                                colors: [Color(hex: "FF2D55"), Color(hex: "FF6B6B")],
+                                                colors: [Color.ringMove, Color(hex: "FF6B6B")],
                                                 startPoint: .topLeading,
                                                 endPoint: .bottomTrailing
                                             )
@@ -172,10 +176,10 @@ struct ProfileView: View {
                                 
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("Connect Apple Health")
-                                        .font(.system(size: 16, weight: .medium))
+                                        .scaledFont(size: 16, weight: .medium)
                                         .foregroundColor(.primary)
                                     Text("View activity, workouts & more")
-                                        .font(.system(size: 12))
+                                        .scaledFont(size: 12)
                                         .foregroundColor(.secondary)
                                 }
                                 
@@ -198,10 +202,10 @@ struct ProfileView: View {
                         
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Not Available")
-                                .font(.system(size: 16, weight: .medium))
+                                .scaledFont(size: 16, weight: .medium)
                                 .foregroundColor(.primary)
                             Text("Health data unavailable on this device")
-                                .font(.system(size: 12))
+                                .scaledFont(size: 12)
                                 .foregroundColor(.secondary)
                         }
                         
@@ -210,8 +214,7 @@ struct ProfileView: View {
                     .padding(14)
                 }
             }
-            .background(Color(UIColor.secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .appCard()
         }
     }
     
@@ -222,7 +225,7 @@ struct ProfileView: View {
             
             VStack(spacing: 2) {
                 Text("Theme")
-                    .font(.system(size: 13))
+                    .scaledFont(size: 13)
                     .foregroundColor(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
@@ -253,8 +256,31 @@ struct ProfileView: View {
                 }
                 .padding(12)
             }
-            .background(Color(UIColor.secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .appCard()
+        }
+    }
+    
+    // MARK: - Units Section
+    private var unitsSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SettingsSectionHeader(icon: "scalemass.fill", iconColor: .brandColor, title: "Units")
+            
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Weight")
+                    .scaledFont(size: 13)
+                    .foregroundColor(.secondary)
+                
+                Picker("Weight unit", selection: $appViewModel.weightUnit) {
+                    ForEach(WeightUnit.allCases) { unit in
+                        Text(unit.title).tag(unit)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: appViewModel.weightUnit) { _, _ in Haptics.selection() }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .appCard()
         }
     }
     
@@ -266,8 +292,8 @@ struct ProfileView: View {
             VStack(spacing: 0) {
                 SettingsStatsRow(
                     icon: "dumbbell.fill",
-                    title: "Total Exercises",
-                    value: "\(appViewModel.exercises.count)"
+                    title: "Exercises Tracked",
+                    value: "\(Set(appViewModel.exerciseLogs.map(\.exerciseId)).count)"
                 )
                 
                 Divider()
@@ -297,8 +323,7 @@ struct ProfileView: View {
                     value: "\(appViewModel.categories.count)"
                 )
             }
-            .background(Color(UIColor.secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .appCard()
         }
     }
     
@@ -308,15 +333,14 @@ struct ProfileView: View {
             SettingsSectionHeader(icon: "info.circle.fill", iconColor: .blue, title: "About")
             
             VStack(spacing: 0) {
-                SettingsInfoRow(title: "Version", value: "1.0.0")
+                SettingsInfoRow(title: "Version", value: Bundle.main.appVersion)
                 
                 Divider()
                     .padding(.leading, 16)
                 
-                SettingsInfoRow(title: "Build", value: "2025.11")
+                SettingsInfoRow(title: "Build", value: Bundle.main.appBuild)
             }
-            .background(Color(UIColor.secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .appCard()
         }
     }
     
@@ -330,7 +354,7 @@ struct ProfileView: View {
                     .font(.system(size: 18))
                 
                 Text("Sign Out")
-                    .font(.system(size: 17, weight: .medium))
+                    .scaledFont(size: 17, weight: .medium)
                 
                 Spacer()
                 
@@ -340,8 +364,7 @@ struct ProfileView: View {
             }
             .foregroundColor(.red)
             .padding(16)
-            .background(Color(UIColor.secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .appCard()
         }
         .buttonStyle(.plain)
     }
@@ -360,7 +383,7 @@ struct SettingsSectionHeader: View {
                 .foregroundColor(iconColor)
             
             Text(title)
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(size: 14, weight: .semibold)
                 .foregroundColor(.secondary)
                 .textCase(.uppercase)
         }
@@ -382,7 +405,7 @@ struct ThemeOption: View {
                     .foregroundColor(isSelected ? .white : .primary)
                 
                 Text(title)
-                    .font(.system(size: 12, weight: .medium))
+                    .scaledFont(size: 12, weight: .medium)
                     .foregroundColor(isSelected ? .white : .primary)
             }
             .frame(maxWidth: .infinity)
@@ -399,6 +422,7 @@ struct ThemeOption: View {
         }
         .buttonStyle(.plain)
         .animation(.spring(response: 0.3), value: isSelected)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -418,13 +442,13 @@ struct SettingsStatsRow: View {
                 .clipShape(Circle())
             
             Text(title)
-                .font(.system(size: 16))
+                .scaledFont(size: 16)
                 .foregroundColor(.primary)
             
             Spacer()
             
             Text(value)
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .scaledFont(size: 16, weight: .semibold, design: .rounded)
                 .foregroundColor(.secondary)
         }
         .padding(14)
@@ -439,13 +463,13 @@ struct SettingsInfoRow: View {
     var body: some View {
         HStack {
             Text(title)
-                .font(.system(size: 16))
+                .scaledFont(size: 16)
                 .foregroundColor(.primary)
             
             Spacer()
             
             Text(value)
-                .font(.system(size: 16))
+                .scaledFont(size: 16)
                 .foregroundColor(.secondary)
         }
         .padding(16)
@@ -471,30 +495,19 @@ struct HealthSettingsToggle: View {
             
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 16))
+                    .scaledFont(size: 16)
                     .foregroundColor(.primary)
                 Text(subtitle)
-                    .font(.system(size: 12))
+                    .scaledFont(size: 12)
                     .foregroundColor(.secondary)
             }
             
             Spacer()
             
-            Toggle("", isOn: $isOn)
+            Toggle(title, isOn: $isOn)
                 .labelsHidden()
                 .tint(iconColor)
         }
         .padding(14)
-    }
-}
-
-// MARK: - Helper to extract String from AnyJSON
-private func extractString(from json: AnyJSON?) -> String? {
-    guard let json = json else { return nil }
-    switch json {
-    case .string(let value):
-        return value
-    default:
-        return nil
     }
 }

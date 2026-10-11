@@ -6,14 +6,6 @@ enum WorkoutTypeFilter: String, CaseIterable {
     case all = "All"
     case strength = "Strength"
     case cardio = "Cardio"
-    
-    var icon: String {
-        switch self {
-        case .all: return "figure.mixed.cardio"
-        case .strength: return "dumbbell.fill"
-        case .cardio: return "heart.fill"
-        }
-    }
 }
 
 // MARK: - Unified History Item (combines ExerciseLog and WorkoutSummary)
@@ -34,13 +26,6 @@ enum UnifiedHistoryItem: Identifiable {
         case .healthWorkout(let workout): return workout.startDate
         }
     }
-    
-    var isStrength: Bool {
-        switch self {
-        case .exerciseLog: return true
-        case .healthWorkout: return false
-        }
-    }
 }
 
 struct HistoryView: View {
@@ -48,58 +33,22 @@ struct HistoryView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var healthViewModel: HealthViewModel
     
-    @State private var searchQuery: String = ""
-    @State private var sortOrder: SortOrder = .newest
     @State private var workoutTypeFilter: WorkoutTypeFilter = .all
     @State private var isStreakCalendarExpanded: Bool = false
     @State private var selectedDate: Date? = nil  // For filtering by specific date from calendar
     
-    // Edit sheet state
+    // Edit / delete state (sheet + alerts are attached by `.logActions`)
     @State private var editingLog: ExerciseLog? = nil
-    @State private var editWeight: String = ""
-    @State private var editNote: String = ""
-    
-    // Delete confirmation state
     @State private var logToDelete: ExerciseLog? = nil
-    @State private var showDeleteConfirmation = false
     
-    enum SortOrder: String, CaseIterable {
-        case newest = "Newest"
-        case oldest = "Oldest"
+    // Streak across strength logs AND HealthKit workouts
+    private var streakInfo: (streak: Int, hasLoggedToday: Bool) {
+        appViewModel.streakInfo(healthDates: healthViewModel.workoutDatesForStreak)
     }
     
-    // Streak calculation - combines GrindSheet logs AND HealthKit workouts
-    var streakInfo: (streak: Int, hasLoggedToday: Bool) {
-        let calendar = Calendar.current
-        
-        let grindSheetDates = Set(appViewModel.exerciseLogs.map { calendar.startOfDay(for: $0.timestamp) })
-        let healthKitDates = healthViewModel.workoutDatesForStreak
-        let allDates = grindSheetDates.union(healthKitDates).sorted(by: >)
-        
-        guard !allDates.isEmpty else { return (0, false) }
-        
-        let today = calendar.startOfDay(for: Date())
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)!
-        
-        let hasLoggedToday = allDates.contains(today)
-        
-        guard allDates.contains(today) || allDates.contains(yesterday) else { return (0, false) }
-        
-        var streak = 0
-        var checkDate = hasLoggedToday ? today : yesterday
-        
-        while allDates.contains(checkDate) {
-            streak += 1
-            checkDate = calendar.date(byAdding: .day, value: -1, to: checkDate)!
-        }
-        
-        return (streak, hasLoggedToday)
-    }
-    
-    // All workout dates for calendar
-    var allWorkoutDates: Set<Date> {
-        let grindSheetDates = Set(appViewModel.exerciseLogs.map { Calendar.current.startOfDay(for: $0.timestamp) })
-        return grindSheetDates.union(healthViewModel.workoutDatesForStreak)
+    // All workout dates for the calendar
+    private var allWorkoutDates: Set<Date> {
+        appViewModel.workoutDays(including: healthViewModel.workoutDatesForStreak)
     }
     
     // Unified history (combines ExerciseLogs + HealthKit Workouts)
@@ -118,17 +67,6 @@ struct HistoryView: View {
                 }
             }
             
-            // Search filter
-            if !searchQuery.isEmpty {
-                let query = searchQuery.lowercased()
-                filteredLogs = filteredLogs.filter { log in
-                    let exerciseName = appViewModel.getExerciseName(id: log.exerciseId).lowercased()
-                    let categoryName = getCategoryName(for: log.exerciseId).lowercased()
-                    let note = log.note?.lowercased() ?? ""
-                    return exerciseName.contains(query) || categoryName.contains(query) || note.contains(query)
-                }
-            }
-            
             allItems.append(contentsOf: filteredLogs.map { .exerciseLog($0) })
         }
         
@@ -143,52 +81,26 @@ struct HistoryView: View {
                 }
             }
             
-            // Search filter for exercises
-            if !searchQuery.isEmpty {
-                let query = searchQuery.lowercased()
-                healthWorkouts = healthWorkouts.filter { workout in
-                    workout.type.lowercased().contains(query)
-                }
-            }
-            
             allItems.append(contentsOf: healthWorkouts.map { .healthWorkout($0) })
         }
         
-        // Sort
-        allItems.sort { item1, item2 in
-            sortOrder == .newest ? item1.timestamp > item2.timestamp : item1.timestamp < item2.timestamp
-        }
+        // Newest first
+        allItems.sort { $0.timestamp > $1.timestamp }
         
         // Group by date
         let grouped = Dictionary(grouping: allItems) { item in
             calendar.startOfDay(for: item.timestamp)
         }
         
-        let sortedDates = grouped.keys.sorted { sortOrder == .newest ? $0 > $1 : $0 < $1 }
+        let sortedDates = grouped.keys.sorted(by: >)
         
         return sortedDates.map { date in
             (date, grouped[date]!)
         }
     }
     
-    func getCategoryName(for exerciseId: UUID) -> String {
-        guard let exercise = appViewModel.exercises.first(where: { $0.id == exerciseId }),
-              let category = appViewModel.categories.first(where: { $0.id == exercise.categoryId }) else {
-            return ""
-        }
-        return category.name
-    }
-    
-    func getCategoryColor(for exerciseId: UUID) -> Color {
-        guard let exercise = appViewModel.exercises.first(where: { $0.id == exerciseId }),
-              let categoryIndex = appViewModel.categories.firstIndex(where: { $0.id == exercise.categoryId }) else {
-            return .primary
-        }
-        return Color.categoryColor(for: categoryIndex)
-    }
-    
-    func getExercise(for exerciseId: UUID) -> Exercise? {
-        appViewModel.exercises.first(where: { $0.id == exerciseId })
+    private func getCategoryColor(for exerciseId: UUID) -> Color {
+        appViewModel.categoryColor(forExerciseId: exerciseId)
     }
 
     private var historyHeader: some View {
@@ -202,8 +114,7 @@ struct HistoryView: View {
             Spacer(minLength: 8)
 
             Button {
-                let haptic = UIImpactFeedbackGenerator(style: .light)
-                haptic.impactOccurred()
+                Haptics.tap()
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
                     isStreakCalendarExpanded.toggle()
                 }
@@ -239,11 +150,9 @@ struct HistoryView: View {
                 Group {
                     if appViewModel.exerciseLogs.isEmpty && healthViewModel.recentWorkouts.isEmpty {
                         emptyStateView
-                    } else if unifiedGroupedHistory.isEmpty && selectedDate == nil && searchQuery.isEmpty {
-                        // Only show full noResultsView if there's genuinely no data (not just filtered out)
-                        noResultsView
                     } else {
-                        // Always show list view when we have data or active filters
+                        // Always show the list when there is data, so the filter bar and
+                        // calendar stay reachable even if the current filter matches nothing
                         unifiedHistoryListView
                     }
                 }
@@ -262,39 +171,7 @@ struct HistoryView: View {
                 }
                 await healthViewModel.fetchAllHealthData()
             }
-            .sheet(item: $editingLog) { log in
-                EditLogSheet(
-                    log: log,
-                    exerciseName: appViewModel.getExerciseName(id: log.exerciseId),
-                    categoryColor: getCategoryColor(for: log.exerciseId),
-                    onSave: { weight, note in
-                        Task {
-                            if let userId = authViewModel.user?.id {
-                                await appViewModel.updateLog(id: log.id, userId: userId, weight: weight, note: note)
-                            }
-                        }
-                    }
-                )
-                .presentationDetents([.medium])
-                .presentationDragIndicator(.visible)
-            }
-            .alert("Delete Log", isPresented: $showDeleteConfirmation) {
-                Button("Cancel", role: .cancel) {
-                    logToDelete = nil
-                }
-                Button("Delete", role: .destructive) {
-                    if let log = logToDelete {
-                        Task {
-                            if let userId = authViewModel.user?.id {
-                                await appViewModel.deleteLog(id: log.id, userId: userId)
-                            }
-                        }
-                    }
-                    logToDelete = nil
-                }
-            } message: {
-                Text("Are you sure you want to delete this log? This action cannot be undone.")
-            }
+            .logActions(editing: $editingLog, deleting: $logToDelete)
         }
     }
     
@@ -312,33 +189,11 @@ struct HistoryView: View {
         }
     }
     
-    // MARK: - No Results
-    private var noResultsView: some View {
-        VStack {
-            Spacer()
-            EmptyStateView(
-                icon: selectedDate != nil ? "calendar.badge.exclamationmark" : "magnifyingglass",
-                title: selectedDate != nil ? "No Exercises Found" : "No Results Found",
-                message: selectedDate != nil 
-                    ? "No exercises recorded for \(selectedDate!.formattedRelative())"
-                    : "Try adjusting your filters",
-                action: {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                        searchQuery = ""
-                        selectedDate = nil
-                        workoutTypeFilter = .all
-                    }
-                },
-                actionTitle: "Clear All Filters"
-            )
-            .padding(.horizontal, 20)
-            Spacer()
-        }
-    }
-    
     // MARK: - Unified History List (with Streak Calendar)
     private var unifiedHistoryListView: some View {
-        List {
+        // Computed once per render (filtering + grouping is not free)
+        let groups = unifiedGroupedHistory
+        return List {
             // Streak calendar is fully controlled by the nav-bar toggle for a denser top section.
             if isStreakCalendarExpanded {
                 Section {
@@ -359,10 +214,10 @@ struct HistoryView: View {
                         HStack {
                             Image(systemName: "calendar")
                                 .font(.system(size: 14, weight: .semibold))
-                                .foregroundColor(.accentColor)
+                                .foregroundColor(.brandColor)
                             
                             Text("Showing: \(filterDate.formattedRelative())")
-                                .font(.system(size: 14, weight: .medium))
+                                .scaledFont(size: 14, weight: .medium)
                                 .foregroundColor(.primary)
                             
                             Spacer()
@@ -392,25 +247,19 @@ struct HistoryView: View {
             }
             
             // Unified history grouped by date
-            ForEach(unifiedGroupedHistory, id: \.date) { group in
+            ForEach(groups, id: \.date) { group in
                 Section {
                     ForEach(group.items) { item in
                         switch item {
                         case .exerciseLog(let log):
                             let color = getCategoryColor(for: log.exerciseId)
                             let exerciseName = appViewModel.getExerciseName(id: log.exerciseId)
-                            let exercise = getExercise(for: log.exerciseId)
                             
-                            HistoryLogRow(
-                                log: log,
-                                exerciseName: exerciseName,
-                                categoryColor: color,
-                                exercise: exercise
-                            )
+                            LogEntryRow(log: log, title: exerciseName, accent: color)
+                            .padding(.vertical, 8)
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                 Button(role: .destructive) {
                                     logToDelete = log
-                                    showDeleteConfirmation = true
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
@@ -435,14 +284,14 @@ struct HistoryView: View {
                 } header: {
                     HStack {
                         Text(group.date.formattedRelative())
-                            .font(.system(size: 16, weight: .semibold))
+                            .scaledFont(size: 16, weight: .semibold)
                             .foregroundColor(.primary)
                             .textCase(nil)
                         
                         Spacer()
                         
                         Text("\(group.items.count) exercise\(group.items.count != 1 ? "s" : "")")
-                            .font(.system(size: 12))
+                            .scaledFont(size: 12)
                             .foregroundColor(.secondary)
                     }
                     .padding(.vertical, 4)
@@ -450,7 +299,7 @@ struct HistoryView: View {
             }
             
             // Inline empty state when filters result in no data
-            if unifiedGroupedHistory.isEmpty {
+            if groups.isEmpty {
                 Section {
                     VStack(spacing: 16) {
                         Image(systemName: selectedDate != nil ? "calendar.badge.exclamationmark" : "magnifyingglass")
@@ -459,32 +308,31 @@ struct HistoryView: View {
                         
                         VStack(spacing: 4) {
                             Text(selectedDate != nil ? "No Exercises Found" : "No Results")
-                                .font(.system(size: 17, weight: .semibold))
+                                .scaledFont(size: 17, weight: .semibold)
                                 .foregroundColor(.primary)
                             
                             Text(selectedDate != nil 
                                 ? "No exercises recorded for \(selectedDate!.formattedRelative())"
                                 : "Try adjusting your filters")
-                                .font(.system(size: 14))
+                                .scaledFont(size: 14)
                                 .foregroundColor(.secondary)
                                 .multilineTextAlignment(.center)
                         }
                         
                         Button {
                             withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                searchQuery = ""
                                 selectedDate = nil
                                 workoutTypeFilter = .all
                             }
                         } label: {
                             Text("Clear All Filters")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(.accentColor)
+                                .scaledFont(size: 15, weight: .semibold)
+                                .foregroundColor(.brandColor)
                                 .padding(.horizontal, 20)
                                 .padding(.vertical, 10)
                                 .background(
                                     Capsule()
-                                        .fill(Color.accentColor.opacity(0.15))
+                                        .fill(Color.brandColor.opacity(0.15))
                                 )
                         }
                         .buttonStyle(.plain)
@@ -519,175 +367,9 @@ struct HistoryView: View {
         }
         .pickerStyle(.segmented)
         .onChange(of: workoutTypeFilter) { _, _ in
-            let selectionHaptic = UISelectionFeedbackGenerator()
-            selectionHaptic.selectionChanged()
+            Haptics.selection()
         }
         .padding(.horizontal, 16)
-    }
-}
-
-// MARK: - History Log Row (Simplified for native List)
-struct HistoryLogRow: View {
-    let log: ExerciseLog
-    let exerciseName: String
-    let categoryColor: Color
-    let exercise: Exercise?
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Exercise name row
-            HStack {
-                Text(exerciseName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(categoryColor)
-                
-                Spacer()
-                
-                // Time
-                Text(log.timestamp.formattedTime())
-                    .font(.system(size: 13))
-                    .foregroundColor(.secondary)
-            }
-            
-            // Weight row
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(log.weight.formatted())
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
-                    .foregroundColor(.primary)
-                Text("lbs")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(.secondary)
-            }
-            
-            // Note (full display, not truncated)
-            if let note = log.note, !note.isEmpty {
-                Text(note)
-                    .font(.system(size: 14))
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color(UIColor.tertiarySystemFill))
-                    )
-            }
-        }
-        .padding(.vertical, 8)
-    }
-}
-
-// MARK: - Edit Log Sheet
-struct EditLogSheet: View {
-    let log: ExerciseLog
-    let exerciseName: String
-    let categoryColor: Color
-    let onSave: (Double, String?) -> Void
-    
-    @Environment(\.dismiss) private var dismiss
-    @State private var weight: String
-    @State private var note: String
-    @FocusState private var focusedField: Field?
-    
-    enum Field {
-        case weight, note
-    }
-    
-    init(log: ExerciseLog, exerciseName: String, categoryColor: Color, onSave: @escaping (Double, String?) -> Void) {
-        self.log = log
-        self.exerciseName = exerciseName
-        self.categoryColor = categoryColor
-        self.onSave = onSave
-        _weight = State(initialValue: log.weight.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(log.weight)) : String(log.weight))
-        _note = State(initialValue: log.note ?? "")
-    }
-    
-    var body: some View {
-        NavigationStack {
-            Form {
-                // Exercise header with category color accent
-                Section {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(exerciseName)
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundColor(categoryColor)
-                            
-                            Text(log.timestamp, format: .dateTime.weekday(.wide).month(.abbreviated).day())
-                                .font(.system(size: 13))
-                                .foregroundColor(.secondary)
-                        }
-                        
-                        Spacer()
-                        
-                        Text(log.timestamp, format: .dateTime.hour().minute())
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(.secondary)
-                    }
-                    .listRowBackground(
-                        categoryColor.opacity(0.1)
-                    )
-                }
-                
-                Section {
-                    HStack {
-                        Text("Weight")
-                            .foregroundColor(.secondary)
-                        Spacer()
-                        HStack(spacing: 4) {
-                            TextField("0", text: $weight)
-                                .keyboardType(.decimalPad)
-                                .multilineTextAlignment(.trailing)
-                                .font(.system(size: 17, weight: .semibold, design: .rounded))
-                                .focused($focusedField, equals: .weight)
-                                .frame(width: 80)
-                            Text("lbs")
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                } header: {
-                    Text("Weight")
-                } footer: {
-                    Text("Enter your weight for this exercise")
-                }
-                
-                Section("Note") {
-                    TextField("How did it feel?", text: $note, axis: .vertical)
-                        .lineLimit(3...6)
-                        .focused($focusedField, equals: .note)
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .themeBackground(categoryColor)
-            .navigationTitle("Edit Log")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 14, weight: .semibold))
-                            Text("Back")
-                        }
-                        .foregroundColor(categoryColor)
-                    }
-                }
-                
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        if let weightValue = Double(weight) {
-                            let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
-                            impactFeedback.impactOccurred()
-                            onSave(weightValue, note.isEmpty ? nil : note)
-                            dismiss()
-                        }
-                    }
-                    .disabled(Double(weight) == nil)
-                }
-            }
-        }
     }
 }
 
@@ -725,10 +407,10 @@ struct StreakMiniCalendar: View {
                 } label: {
                     VStack(spacing: 2) {
                         Text(displayedMonth, format: .dateTime.month(.wide))
-                            .font(.system(size: 17, weight: .semibold))
+                            .scaledFont(size: 17, weight: .semibold)
                             .foregroundColor(.primary)
                         Text(displayedMonth, format: .dateTime.year())
-                            .font(.system(size: 12, weight: .medium))
+                            .scaledFont(size: 12, weight: .medium)
                             .foregroundColor(.secondary)
                     }
                 }
@@ -756,14 +438,14 @@ struct StreakMiniCalendar: View {
             HStack(spacing: 0) {
                 ForEach(daySymbols, id: \.self) { symbol in
                     Text(symbol)
-                        .font(.system(size: 11, weight: .medium))
+                        .scaledFont(size: 11, weight: .medium)
                         .foregroundColor(.secondary)
                         .frame(maxWidth: .infinity)
                 }
             }
             
             // Calendar grid with swipe gesture
-            let days = generateMonthDays()
+            let days = calendar.monthGrid(for: displayedMonth)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 6) {
                 ForEach(Array(days.enumerated()), id: \.offset) { index, date in
                     if let date = date {
@@ -805,14 +487,7 @@ struct StreakMiniCalendar: View {
             )
         }
         .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(UIColor.secondarySystemGroupedBackground))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color(UIColor.separator).opacity(0.3), lineWidth: 0.5)
-        )
+        .appCard(cornerRadius: 14)
     }
     
     private var isCurrentMonth: Bool {
@@ -824,8 +499,7 @@ struct StreakMiniCalendar: View {
             displayedMonth = calendar.date(byAdding: .month, value: value, to: displayedMonth) ?? displayedMonth
         }
         // Haptic feedback
-        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-        impactFeedback.impactOccurred()
+        Haptics.tap()
     }
     
     private func handleDateTap(_ date: Date) {
@@ -838,32 +512,7 @@ struct StreakMiniCalendar: View {
             }
         }
         // Haptic feedback
-        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-        impactFeedback.impactOccurred()
-    }
-    
-    private func generateMonthDays() -> [Date?] {
-        guard let monthStart = calendar.date(from: calendar.dateComponents([.year, .month], from: displayedMonth)),
-              let monthRange = calendar.range(of: .day, in: .month, for: displayedMonth) else {
-            return []
-        }
-        
-        let firstWeekday = calendar.component(.weekday, from: monthStart)
-        let leadingEmptyDays = (firstWeekday - calendar.firstWeekday + 7) % 7
-        
-        var days: [Date?] = Array(repeating: nil, count: leadingEmptyDays)
-        
-        for day in monthRange {
-            if let date = calendar.date(byAdding: .day, value: day - 1, to: monthStart) {
-                days.append(date)
-            }
-        }
-        
-        while days.count % 7 != 0 {
-            days.append(nil)
-        }
-        
-        return days
+        Haptics.tap()
     }
 }
 
@@ -884,7 +533,7 @@ struct MiniCalendarDayCell: View {
                 // Selection ring (outside workout indicator)
                 if isSelected {
                     Circle()
-                        .strokeBorder(Color.accentColor, lineWidth: 2.5)
+                        .strokeBorder(Color.brandColor, lineWidth: 2.5)
                         .frame(width: 30, height: 30)
                 }
                 
@@ -904,15 +553,15 @@ struct MiniCalendarDayCell: View {
                 // Today indicator (only if not a workout day)
                 if isToday && !isWorkoutDay {
                     Circle()
-                        .strokeBorder(Color.accentColor, lineWidth: 1.5)
+                        .strokeBorder(Color.brandColor, lineWidth: 1.5)
                         .frame(width: 26, height: 26)
                 }
                 
                 Text("\(calendar.component(.day, from: date))")
-                    .font(.system(size: 13, weight: isToday || isSelected ? .bold : .medium))
+                    .scaledFont(size: 13, weight: isToday || isSelected ? .bold : .medium)
                     .foregroundColor(
                         isWorkoutDay ? .white :
-                        isToday ? .accentColor :
+                        isToday ? .brandColor :
                         isCurrentMonth ? .primary : .secondary.opacity(0.6)
                     )
             }
@@ -929,8 +578,7 @@ struct MiniCalendarDayCell: View {
 struct HealthWorkoutRow: View {
     let workout: WorkoutSummary
     
-    // Apple Fitness/Workout app green
-    private let appleWorkoutGreen = Color(hex: "32D74B")
+    private let appleWorkoutGreen = Color.activityGreen
     
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -942,29 +590,14 @@ struct HealthWorkoutRow: View {
                         .foregroundColor(appleWorkoutGreen)
                     
                     Text(workout.type)
-                        .font(.system(size: 15, weight: .semibold))
+                        .scaledFont(size: 15, weight: .semibold)
                         .foregroundColor(appleWorkoutGreen)
                 }
-                
-                // Apple Watch badge
-                HStack(spacing: 3) {
-                    Image(systemName: "applewatch")
-                        .font(.system(size: 10))
-                    Text("Watch")
-                        .font(.system(size: 10, weight: .medium))
-                }
-                .foregroundColor(appleWorkoutGreen.opacity(0.8))
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .background(
-                    Capsule()
-                        .fill(appleWorkoutGreen.opacity(0.15))
-                )
                 
                 Spacer()
                 
                 Text(workout.startDate.formattedTime())
-                    .font(.system(size: 13))
+                    .scaledFont(size: 13)
                     .foregroundColor(.secondary)
             }
             
@@ -975,8 +608,8 @@ struct HealthWorkoutRow: View {
                     Image(systemName: "clock")
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)
-                    Text(formatDuration(workout.duration))
-                        .font(.system(size: 14, weight: .medium))
+                    Text(workout.durationFormatted)
+                        .scaledFont(size: 14, weight: .medium)
                         .foregroundColor(.primary)
                 }
                 
@@ -987,7 +620,7 @@ struct HealthWorkoutRow: View {
                             .font(.system(size: 12))
                             .foregroundColor(.orange)
                         Text("\(Int(workout.calories)) cal")
-                            .font(.system(size: 14, weight: .medium))
+                            .scaledFont(size: 14, weight: .medium)
                             .foregroundColor(.primary)
                     }
                 }
@@ -997,9 +630,9 @@ struct HealthWorkoutRow: View {
                     HStack(spacing: 4) {
                         Image(systemName: "figure.walk")
                             .font(.system(size: 12))
-                            .foregroundColor(.green)
+                            .foregroundColor(.activityGreen)
                         Text(formatDistance(workout.distanceValue))
-                            .font(.system(size: 14, weight: .medium))
+                            .scaledFont(size: 14, weight: .medium)
                             .foregroundColor(.primary)
                     }
                 }
@@ -1008,16 +641,6 @@ struct HealthWorkoutRow: View {
             }
         }
         .padding(.vertical, 8)
-    }
-    
-    private func formatDuration(_ seconds: TimeInterval) -> String {
-        let minutes = Int(seconds) / 60
-        if minutes >= 60 {
-            let hours = minutes / 60
-            let remainingMinutes = minutes % 60
-            return "\(hours)h \(remainingMinutes)m"
-        }
-        return "\(minutes) min"
     }
     
     private func formatDistance(_ meters: Double) -> String {

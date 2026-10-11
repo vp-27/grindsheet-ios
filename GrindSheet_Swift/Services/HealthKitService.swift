@@ -17,18 +17,20 @@ class HealthKitService: ObservableObject {
         HKHealthStore.isHealthDataAvailable()
     }
     
-    /// Check if we have authorization by attempting to read a common type
-    /// HealthKit doesn't provide a direct "isAuthorized" check for read permissions,
-    /// so we check the status of a write type we requested
-    func checkAuthorizationStatus() -> Bool {
+    /// Whether the user has already been through the HealthKit permission sheet for the types we use.
+    ///
+    /// HealthKit deliberately never reveals whether *read* access was granted, and checking the
+    /// workout *write* status (what this used to do) wrongly reported "not connected" for anyone who
+    /// allowed reading but declined writing. Instead we ask whether the sheet still needs to be
+    /// shown: `.unnecessary` means they've answered, so we can query (denied types return no data).
+    func hasRequestedAuthorization() async -> Bool {
         guard isHealthDataAvailable else { return false }
-        
-        // Check write authorization status (this we CAN check directly)
-        let workoutType = HKObjectType.workoutType()
-        let status = healthStore.authorizationStatus(for: workoutType)
-        
-        // If we have write permission, we've gone through authorization
-        return status == .sharingAuthorized
+        do {
+            let status = try await healthStore.statusForAuthorizationRequest(toShare: writeTypes, read: readTypes)
+            return status == .unnecessary
+        } catch {
+            return false
+        }
     }
     
     // Types we want to read from HealthKit

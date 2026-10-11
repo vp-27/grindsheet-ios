@@ -40,3 +40,16 @@ final class ScrubHaptics {
         lastId = nil
     }
 }
+
+/// One place for one-shot haptics so every screen feels the same.
+/// - `tap`: lightweight press on rows, chips and chevrons
+/// - `primary`: committing actions (save, add, sign in)
+/// - `selection`: changing a discrete choice (segmented controls, picking a date)
+/// - `success` / `error`: the outcome of a network action
+enum Haptics {
+    static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+    static func primary() { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+    static func selection() { UISelectionFeedbackGenerator().selectionChanged() }
+    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    static func error() { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+}

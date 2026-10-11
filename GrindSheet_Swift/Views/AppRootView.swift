@@ -58,6 +58,7 @@ struct AppRootView: View {
     @State private var selectedTab: Tab = .home
     @State private var showAddLogSheet = false
     @State private var isKeyboardVisible = false
+    @State private var loadError: String?
     
     private var shouldShowCenterAddButton: Bool {
         !(selectedTab == .search && isKeyboardVisible)
@@ -122,19 +123,15 @@ struct AppRootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             isKeyboardVisible = false
         }
-        .onAppear {
-            let appearance = UITabBarAppearance()
-            appearance.configureWithDefaultBackground()
-            UITabBar.appearance().standardAppearance = appearance
-            UITabBar.appearance().scrollEdgeAppearance = appearance
-            
-            Task {
-                await appViewModel.fetchData()
-                if let userId = authViewModel.user?.id {
-                    await appViewModel.fetchLogs(userId: userId)
-                }
+        .task(id: authViewModel.user?.id) {
+            // Loads on first appearance and again if a different user signs in
+            let loaded = await appViewModel.fetchData()
+            if let userId = authViewModel.user?.id {
+                await appViewModel.fetchLogs(userId: userId)
             }
+            if !loaded { loadError = appViewModel.errorMessage }
         }
+        .errorAlert("Couldn't load your data", message: $loadError)
         .sheet(isPresented: $showAddLogSheet) {
             AddLogSheet(isPresented: $showAddLogSheet)
                 .environmentObject(appViewModel)
@@ -145,32 +142,18 @@ struct AppRootView: View {
     // MARK: - Center Add Button (looks like it's in the tab bar)
     private var centerAddButton: some View {
         Button(action: {
-            let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
-            impactFeedback.impactOccurred()
+            Haptics.primary()
             showAddLogSheet = true
         }) {
-            ZStack {
-                Circle()
-                    .fill(LinearGradient.brandGradient)
-                    .frame(width: 50, height: 50)
-                    .shadow(color: Color.brandColor.opacity(0.35), radius: 8, x: 0, y: 4)
-                
-                Image(systemName: "plus")
+            Image(systemName: "plus")
                 .font(.system(size: 22, weight: .semibold))
-                .foregroundColor(.black)
-            }
+                .frame(width: 50, height: 50)
         }
-        .buttonStyle(AddButtonPressStyle())
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.circle)
+        .tint(.brandColor)
+        .accessibilityLabel("Log workout")
         .offset(y: 5) // Align with tab bar items
-    }
-}
-
-// MARK: - Add Button Press Style
-struct AddButtonPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.92 : 1.0)
-            .animation(.spring(response: 0.2, dampingFraction: 0.7), value: configuration.isPressed)
     }
 }
 
@@ -179,8 +162,6 @@ struct AddLogSheet: View {
     @Binding var isPresented: Bool
     @EnvironmentObject var appViewModel: AppViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
-    @Environment(\.colorScheme) var colorScheme
-
     // Mode control
     @State private var mode: SheetMode = .log
 
@@ -195,6 +176,7 @@ struct AddLogSheet: View {
     @State private var weight: String = ""
     @State private var note: String = ""
     @State private var isSubmitting = false
+    @State private var submitError: String?
     
     // For new exercise creation
     @State private var newExerciseName: String = ""
@@ -218,16 +200,24 @@ struct AddLogSheet: View {
     // Get current category color
     private var currentCategoryColor: Color {
         if mode == .createExercise, let category = newExerciseCategory {
-            let index = appViewModel.categories.firstIndex(where: { $0.id == category.id }) ?? 0
-            return Color.categoryColor(for: index)
+            return appViewModel.categoryColor(forCategoryId: category.id)
         } else if let exercise = preselectedExercise ?? selectedExercise {
-            let index = appViewModel.categories.firstIndex(where: { $0.id == exercise.categoryId }) ?? 0
-            return Color.categoryColor(for: index)
+            return appViewModel.categoryColor(forCategoryId: exercise.categoryId)
         } else if let category = selectedCategory {
-            let index = appViewModel.categories.firstIndex(where: { $0.id == category.id }) ?? 0
-            return Color.categoryColor(for: index)
+            return appViewModel.categoryColor(forCategoryId: category.id)
         }
         return .brandColor
+    }
+    
+    /// Category chips shared by the "log" and "create exercise" flows.
+    private var categoryPickerItems: [ScrollableSegmentPicker<UUID>.SegmentItem<UUID>] {
+        appViewModel.categories.map { category in
+            ScrollableSegmentPicker<UUID>.SegmentItem(
+                id: category.id,
+                title: category.name,
+                color: appViewModel.categoryColor(forCategoryId: category.id)
+            )
+        }
     }
     
     var body: some View {
@@ -291,6 +281,7 @@ struct AddLogSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        .errorAlert("Couldn't save", message: $submitError)
     }
     
     private var navigationTitle: String {
@@ -325,24 +316,19 @@ struct AddLogSheet: View {
     
     // MARK: - Exercise Header Section (with category color)
     private func exerciseHeaderSection(for exercise: Exercise) -> some View {
-        let categoryIndex = appViewModel.categories.firstIndex(where: { $0.id == exercise.categoryId }) ?? 0
-        let categoryColor = Color.categoryColor(for: categoryIndex)
+        let categoryColor = appViewModel.categoryColor(forCategoryId: exercise.categoryId)
         let categoryName = appViewModel.getCategoryName(id: exercise.categoryId)
-        
-        let lastLog = appViewModel.exerciseLogs
-            .filter { $0.exerciseId == exercise.id }
-            .sorted { $0.timestamp > $1.timestamp }
-            .first
+        let lastLog = appViewModel.logsByExercise[exercise.id]?.first
         
         return Section {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(exercise.name)
-                        .font(.system(size: 17, weight: .semibold))
+                        .scaledFont(size: 17, weight: .semibold)
                         .foregroundColor(categoryColor)
                     
                     Text(categoryName)
-                        .font(.system(size: 13))
+                        .scaledFont(size: 13)
                         .foregroundColor(.secondary)
                 }
                 
@@ -351,10 +337,10 @@ struct AddLogSheet: View {
                 if let lastLog = lastLog {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text("Last")
-                            .font(.system(size: 11))
+                            .scaledFont(size: 11)
                             .foregroundColor(.secondary)
-                        Text("\(lastLog.weight.formatted()) lbs")
-                            .font(.system(size: 14, weight: .medium))
+                        Text(appViewModel.weightUnit.display(lastLog.weight))
+                            .scaledFont(size: 14, weight: .medium)
                             .foregroundColor(.primary)
                     }
                 }
@@ -368,16 +354,8 @@ struct AddLogSheet: View {
     // MARK: - Category Selection Form Section
     private var categorySelectionFormSection: some View {
         Section {
-            let categoryItems: [ScrollableSegmentPicker<UUID>.SegmentItem] = appViewModel.categories.enumerated().map { index, category in
-                ScrollableSegmentPicker<UUID>.SegmentItem(
-                    id: category.id,
-                    title: category.name,
-                    color: Color.categoryColor(for: index)
-                )
-            }
-            
             ScrollableSegmentPicker<UUID>(
-                items: categoryItems,
+                items: categoryPickerItems,
                 selection: Binding(
                     get: { selectedCategory?.id },
                     set: { newId in
@@ -397,8 +375,7 @@ struct AddLogSheet: View {
     
     // MARK: - Exercise Selection Form Section
     private var exerciseSelectionFormSection: some View {
-        let categoryIndex = appViewModel.categories.firstIndex(where: { $0.id == selectedCategory?.id }) ?? 0
-        let categoryColor = Color.categoryColor(for: categoryIndex)
+        let categoryColor = appViewModel.categoryColor(forCategoryId: selectedCategory?.id)
         
         return Section {
             if filteredExercises.isEmpty {
@@ -409,7 +386,7 @@ struct AddLogSheet: View {
                             .font(.system(size: 28))
                             .foregroundColor(.secondary.opacity(0.5))
                         Text("No exercises in this category")
-                            .font(.system(size: 14))
+                            .scaledFont(size: 14)
                             .foregroundColor(.secondary)
                     }
                     .padding(.vertical, 24)
@@ -418,8 +395,7 @@ struct AddLogSheet: View {
             } else {
                 ForEach(filteredExercises) { exercise in
                     Button {
-                        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-                        impactFeedback.impactOccurred()
+                        Haptics.tap()
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                             selectedExercise = exercise
                         }
@@ -427,12 +403,12 @@ struct AddLogSheet: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(exercise.name)
-                                    .font(.system(size: 16, weight: .medium))
+                                    .scaledFont(size: 16, weight: .medium)
                                     .foregroundColor(.primary)
                                 
                                 if let description = exercise.description, !description.isEmpty {
                                     Text(description)
-                                        .font(.system(size: 13))
+                                        .scaledFont(size: 13)
                                         .foregroundColor(.secondary)
                                         .lineLimit(1)
                                 }
@@ -463,9 +439,9 @@ struct AddLogSheet: View {
                     TextField("0", text: $weight)
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .scaledFont(size: 24, weight: .bold, design: .rounded)
                         .frame(width: 100)
-                    Text("lbs")
+                    Text(appViewModel.weightUnit.symbol)
                         .foregroundColor(.secondary)
                 }
             }
@@ -495,7 +471,7 @@ struct AddLogSheet: View {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 18))
                         Text("Log Workout")
-                            .font(.system(size: 17, weight: .semibold))
+                            .scaledFont(size: 17, weight: .semibold)
                     }
                     Spacer()
                 }
@@ -504,9 +480,9 @@ struct AddLogSheet: View {
             }
             .listRowBackground(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(weight.isEmpty ? currentCategoryColor.opacity(0.5) : currentCategoryColor)
+                    .fill(weight.parsedWeight == nil ? currentCategoryColor.opacity(0.5) : currentCategoryColor)
             )
-            .disabled(weight.isEmpty || isSubmitting)
+            .disabled(weight.parsedWeight == nil || isSubmitting)
         }
     }
     
@@ -515,16 +491,8 @@ struct AddLogSheet: View {
     private var createExerciseSections: some View {
         // Category Selection for new exercise
         Section {
-            let categoryItems: [ScrollableSegmentPicker<UUID>.SegmentItem] = appViewModel.categories.enumerated().map { index, category in
-                ScrollableSegmentPicker<UUID>.SegmentItem(
-                    id: category.id,
-                    title: category.name,
-                    color: Color.categoryColor(for: index)
-                )
-            }
-            
             ScrollableSegmentPicker<UUID>(
-                items: categoryItems,
+                items: categoryPickerItems,
                 selection: Binding(
                     get: { newExerciseCategory?.id },
                     set: { newId in
@@ -559,13 +527,7 @@ struct AddLogSheet: View {
         
         // Create Button
         Section {
-            let createButtonColor: Color = {
-                if let category = newExerciseCategory {
-                    let index = appViewModel.categories.firstIndex(where: { $0.id == category.id }) ?? 0
-                    return Color.categoryColor(for: index)
-                }
-                return .brandColor
-            }()
+            let createButtonColor: Color = newExerciseCategory.map { appViewModel.categoryColor(forCategoryId: $0.id) } ?? .brandColor
             
             Button(action: createExercise) {
                 HStack {
@@ -577,7 +539,7 @@ struct AddLogSheet: View {
                         Image(systemName: "plus.circle.fill")
                             .font(.system(size: 18))
                         Text("Create Exercise")
-                            .font(.system(size: 17, weight: .semibold))
+                            .scaledFont(size: 17, weight: .semibold)
                     }
                     Spacer()
                 }
@@ -594,87 +556,69 @@ struct AddLogSheet: View {
     
     // MARK: - Create Exercise Action
     private func createExercise() {
-        guard let category = newExerciseCategory,
-              !newExerciseName.isEmpty else { return }
+        let name = newExerciseName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let category = newExerciseCategory, !name.isEmpty else { return }
         
         isCreatingExercise = true
-        
-        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
-        impactFeedback.impactOccurred()
+        Haptics.primary()
         
         Task {
-            await appViewModel.addExercise(
-                name: newExerciseName,
+            let created = await appViewModel.addExercise(
+                name: name,
                 categoryId: category.id,
                 description: newExerciseDescription.isEmpty ? nil : newExerciseDescription
             )
+            isCreatingExercise = false
             
-            await MainActor.run {
-                isCreatingExercise = false
-                // Switch to log mode and select the new exercise
-                let newExercise = appViewModel.exercises.first { $0.name == newExerciseName && $0.categoryId == category.id }
-                if let exercise = newExercise {
-                    selectedExercise = exercise
-                    selectedCategory = category
-                    mode = .log
-                    // Reset create form
-                    newExerciseName = ""
-                    newExerciseDescription = ""
-                    newExerciseCategory = nil
-                } else {
-                    // If exercise creation succeeded, close the sheet
-                    isPresented = false
-                }
+            guard created else {
+                Haptics.error()
+                submitError = appViewModel.errorMessage ?? "The exercise couldn't be created."
+                return
+            }
+            
+            Haptics.success()
+            // Jump straight into logging the new exercise
+            if let exercise = appViewModel.exercises.first(where: { $0.name == name && $0.categoryId == category.id }) {
+                selectedExercise = exercise
+                selectedCategory = category
+                mode = .log
+                newExerciseName = ""
+                newExerciseDescription = ""
+                newExerciseCategory = nil
+            } else {
+                isPresented = false
             }
         }
     }
     
     // MARK: - Actions
     private func submitLog() {
-        // Debug: Check each guard condition
-        print("🔍 [submitLog] Starting submission...")
-        print("🔍 [submitLog] authViewModel.user: \(String(describing: authViewModel.user))")
-        print("🔍 [submitLog] selectedExercise: \(String(describing: selectedExercise))")
-        print("🔍 [submitLog] preselectedExercise: \(String(describing: preselectedExercise))")
-        print("🔍 [submitLog] weight string: '\(weight)'")
-        print("🔍 [submitLog] weight as Double: \(String(describing: Double(weight)))")
-        
-        guard let user = authViewModel.user else {
-            print("❌ [submitLog] FAILED: authViewModel.user is nil")
-            return
-        }
-        
-        guard let exercise = selectedExercise ?? preselectedExercise else {
-            print("❌ [submitLog] FAILED: No exercise selected (both selectedExercise and preselectedExercise are nil)")
-            return
-        }
-        
-        guard let weightVal = Double(weight) else {
-            print("❌ [submitLog] FAILED: Could not parse weight '\(weight)' as Double")
-            return
-        }
-        
-        print("✅ [submitLog] All guards passed! user.id: \(user.id), exercise.id: \(exercise.id), weight: \(weightVal)")
+        guard let user = authViewModel.user,
+              let exercise = selectedExercise ?? preselectedExercise,
+              let typedWeight = weight.parsedWeight else { return }
+        // Typed in the display unit; stored in pounds
+        let weightValue = appViewModel.weightUnit.toLbs(typedWeight)
         
         isSubmitting = true
-        
-        let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
-        impactFeedback.impactOccurred()
+        Haptics.primary()
         
         Task {
-            print("🔍 [submitLog] Calling appViewModel.addLog...")
-            await appViewModel.addLog(
+            let saved = await appViewModel.addLog(
                 userId: user.id,
                 exerciseId: exercise.id,
-                weight: weightVal,
+                weight: weightValue,
                 note: note.isEmpty ? nil : note,
                 weightUnit: "lbs"
             )
-            print("✅ [submitLog] appViewModel.addLog completed")
+            isSubmitting = false
             
-            await MainActor.run {
-                isSubmitting = false
+            if saved {
+                Haptics.success()
                 isPresented = false
+            } else {
+                // Keep the sheet open (and the typed values) so nothing is lost
+                Haptics.error()
+                submitError = appViewModel.errorMessage ?? "Your workout couldn't be saved."
             }
         }
     }

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import HealthKit
 
 // MARK: - Activity Rings Data
@@ -517,6 +518,25 @@ enum HealthMetricType: String, CaseIterable {
         case .distance: return "mi"
         }
     }
+    
+    /// Compact value used on dashboard cards (e.g. "8.2k", "7h 22m").
+    func displayValue(_ value: Double) -> String {
+        switch self {
+        case .activeCalories, .steps:
+            return value >= 1000 ? String(format: "%.1fk", value / 1000) : "\(Int(value))"
+        case .exerciseTime, .heartRate:
+            return "\(Int(value))"
+        case .sleep:
+            let hours = Int(value)
+            let minutes = Int((value - Double(hours)) * 60)
+            return "\(hours)h \(minutes)m"
+        case .distance:
+            return String(format: "%.1f", value)
+        }
+    }
+    
+    /// Accent colour for this metric.
+    var tint: Color { Color(hex: color) }
     
     func format(value: Double) -> String {
         switch self {

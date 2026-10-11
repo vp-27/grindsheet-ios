@@ -320,6 +320,7 @@ struct ScrubbableMultiLineChart: View {
     
     @State private var selectedDataPoint: ProgressChartDataPoint?
     @State private var lastSelectedId: Date?
+    @State private var scrubHaptics = ScrubHaptics()
     
     // Check if we're currently scrubbing
     private var isScrubbing: Bool {
@@ -534,12 +535,10 @@ struct ScrubbableMultiLineChart: View {
                         DragGesture(minimumDistance: 0)
                             .onChanged { value in
                                 if let closest = findClosestDataPoint(at: value.location, in: geometry, using: proxy) {
-                                    // Haptic feedback when moving to a new point
-                                    if lastSelectedId != closest.id {
-                                        let selectionFeedback = UISelectionFeedbackGenerator()
-                                        selectionFeedback.selectionChanged()
-                                        lastSelectedId = closest.id
-                                    }
+                                    // Throttled tick when moving to a new point
+                                    if selectedDataPoint == nil { scrubHaptics.begin() }
+                                    scrubHaptics.move(to: closest.id)
+                                    lastSelectedId = closest.id
                                     selectedDataPoint = closest
                                     
                                     // Update parent binding with scrub data
@@ -554,9 +553,8 @@ struct ScrubbableMultiLineChart: View {
                                 }
                             }
                             .onEnded { _ in
-                                // Light haptic on release
-                                let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-                                impactFeedback.impactOccurred()
+                                scrubHaptics.end()
+                                Haptics.tap()   // light haptic on release
                                 
                                 selectedDataPoint = nil
                                 lastSelectedId = nil
@@ -564,40 +562,6 @@ struct ScrubbableMultiLineChart: View {
                             }
                     )
             }
-        }
-    }
-}
-
-// MARK: - Compact Chart Variant
-struct CompactProgressChart: View {
-    let data: [ProgressChartDataPoint]
-    let color: Color
-    
-    var body: some View {
-        if data.isEmpty {
-            Rectangle()
-                .fill(color.opacity(0.1))
-                .frame(height: 40)
-                .overlay(
-                    Text("No data")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                )
-        } else {
-            Chart {
-                ForEach(data) { point in
-                    LineMark(
-                        x: .value("Date", point.date),
-                        y: .value("Value", point.weight ?? 0)
-                    )
-                    .foregroundStyle(color)
-                    .interpolationMethod(.catmullRom)
-                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
-                }
-            }
-            .chartXAxis(.hidden)
-            .chartYAxis(.hidden)
-            .frame(height: 40)
         }
     }
 }

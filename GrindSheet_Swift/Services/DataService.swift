@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Supabase
 
 class DataService {
@@ -53,20 +54,13 @@ class DataService {
             note: log.note
         )
         
-        print("🔍 [DataService.addExerciseLog] Inserting log:")
-        print("   user_id: \(insertData.user_id)")
-        print("   exercise_id: \(insertData.exercise_id)")
-        print("   weight: \(insertData.weight)")
-        print("   note: \(String(describing: insertData.note))")
-        
         do {
             try await client
                 .from("exercise_logs")
                 .insert(insertData)
                 .execute()
-            print("✅ [DataService.addExerciseLog] Insert succeeded!")
         } catch {
-            print("❌ [DataService.addExerciseLog] Insert FAILED: \(error)")
+            Log.data.error("Insert exercise log failed: \(error.localizedDescription, privacy: .public)")
             throw error
         }
     }

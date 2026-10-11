@@ -1,43 +1,146 @@
 import Foundation
+import SwiftUI
 import Combine
 
 @MainActor
 class AppViewModel: ObservableObject {
-    @Published var categories: [Category] = []
-    @Published var exercises: [Exercise] = []
-    @Published var exerciseLogs: [ExerciseLog] = []
+    @Published var categories: [Category] = [] {
+        didSet {
+            rebuildLookups()
+            dataRevision += 1
+        }
+    }
+    @Published var exercises: [Exercise] = [] {
+        didSet {
+            rebuildLookups()
+            rebuildProgressItems()
+            dataRevision += 1
+        }
+    }
+    @Published var exerciseLogs: [ExerciseLog] = [] {
+        didSet {
+            rebuildLogIndex()
+            rebuildProgressItems()
+            dataRevision += 1
+        }
+    }
     @Published var shouldExpandHistoryCalendar = false
+    /// Display unit for weights. Data is always stored in lbs; this only changes what is shown/typed.
+    @Published var weightUnit: WeightUnit = WeightUnit(
+        rawValue: UserDefaults.standard.string(forKey: WeightUnit.storageKey) ?? ""
+    ) ?? .lbs {
+        didSet {
+            UserDefaults.standard.set(weightUnit.rawValue, forKey: WeightUnit.storageKey)
+            dataRevision += 1   // chart series are built in the display unit, so refresh them
+        }
+    }
     @Published var isLoading = false
+    /// Last error from a data operation. Callers that start an action should check the
+    /// returned success flag and surface this message (see `View.errorAlert`).
     @Published var errorMessage: String?
+    
+    // MARK: - Derived data (rebuilt only when the source arrays change)
+    // These are intentionally not @Published: they always change together with a
+    // published source array, so views already re-render with the new values.
+    private(set) var exerciseById: [UUID: Exercise] = [:]
+    private(set) var categoryById: [UUID: Category] = [:]
+    /// Logs grouped per exercise, newest first.
+    private(set) var logsByExercise: [UUID: [ExerciseLog]] = [:]
+    /// Start-of-day dates on which at least one strength log exists.
+    private(set) var logDays: Set<Date> = []
+    /// One summary row per exercise that has logs, most recently trained first.
+    private(set) var progressItems: [ExerciseProgressItem] = []
+    private(set) var progressItemById: [UUID: ExerciseProgressItem] = [:]
+    /// Bumped whenever categories, exercises or logs change. Views `onChange` this to
+    /// refresh cached derived state (charts, training load) without diffing arrays.
+    private(set) var dataRevision = 0
     
     private let dataService = DataService.shared
     
-    func fetchData() async {
+    // MARK: - Derived data builders
+    
+    private func rebuildLookups() {
+        exerciseById = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        categoryById = Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+    
+    private func rebuildLogIndex() {
+        let calendar = Calendar.current
+        logsByExercise = Dictionary(grouping: exerciseLogs, by: \.exerciseId)
+            .mapValues { $0.sorted { $0.timestamp > $1.timestamp } }
+        logDays = Set(exerciseLogs.map { calendar.startOfDay(for: $0.timestamp) })
+    }
+    
+    private func rebuildProgressItems() {
+        var items: [ExerciseProgressItem] = []
+        
+        for exercise in exercises {
+            guard let logs = logsByExercise[exercise.id], let lastLog = logs.first,
+                  let progress = calculateProgress(for: exercise.id) else { continue }
+            
+            let isPR = progress.currentWeight == progress.personalRecord &&
+                       progress.previousWeight != nil &&
+                       progress.currentWeight > (progress.previousWeight ?? 0)
+            
+            items.append(ExerciseProgressItem(
+                exercise: exercise,
+                currentWeight: progress.currentWeight,
+                percentGain: progress.percentGainFromPrevious,
+                isPR: isPR,
+                lastLogTimestamp: lastLog.timestamp,
+                miniChartData: logs.prefix(5).reversed().map { $0.weight }
+            ))
+        }
+        
+        progressItems = items.sorted { $0.lastLogTimestamp > $1.lastLogTimestamp }
+        progressItemById = Dictionary(uniqueKeysWithValues: items.map { ($0.exercise.id, $0) })
+    }
+    
+    /// Clears all user data (call on sign-out so the next account never sees stale data).
+    func reset() {
+        categories = []
+        exercises = []
+        exerciseLogs = []
+        errorMessage = nil
+        shouldExpandHistoryCalendar = false
+    }
+    
+    // MARK: - Networking
+    // Each mutating call returns whether it succeeded and stores a message in
+    // `errorMessage` on failure, so the view that triggered it can tell the user.
+    
+    @discardableResult
+    func fetchData() async -> Bool {
         isLoading = true
         errorMessage = nil
+        defer { isLoading = false }
         do {
             async let fetchedCategories = dataService.fetchCategories()
             async let fetchedExercises = dataService.fetchExercises()
             
             self.categories = try await fetchedCategories
             self.exercises = try await fetchedExercises
+            return true
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
-        isLoading = false
     }
     
-    func fetchLogs(userId: UUID) async {
+    @discardableResult
+    func fetchLogs(userId: UUID) async -> Bool {
         do {
             self.exerciseLogs = try await dataService.fetchExerciseLogs(userId: userId)
+            return true
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
     }
     
-    func addLog(userId: UUID, exerciseId: UUID, weight: Double, note: String?, weightUnit: String?) async {
-        print("🔍 [AppViewModel.addLog] Called with userId: \(userId), exerciseId: \(exerciseId), weight: \(weight)")
-        
+    @discardableResult
+    func addLog(userId: UUID, exerciseId: UUID, weight: Double, note: String?, weightUnit: String?) async -> Bool {
+        errorMessage = nil
         let log = ExerciseLog(
             id: UUID(), // Placeholder, not used in insert
             userId: userId,
@@ -49,52 +152,118 @@ class AppViewModel: ObservableObject {
         )
         
         do {
-            print("🔍 [AppViewModel.addLog] Calling dataService.addExerciseLog...")
             try await dataService.addExerciseLog(log: log)
-            print("✅ [AppViewModel.addLog] dataService.addExerciseLog succeeded!")
-            await fetchLogs(userId: userId) // Refresh logs
-            print("✅ [AppViewModel.addLog] Logs refreshed")
         } catch {
-            print("❌ [AppViewModel.addLog] ERROR: \(error.localizedDescription)")
-            print("❌ [AppViewModel.addLog] Full error: \(error)")
             errorMessage = error.localizedDescription
+            return false
         }
+        // The insert succeeded; a failed refresh is reported but the log is saved.
+        await fetchLogs(userId: userId)
+        return true
     }
     
-    func deleteLog(id: UUID, userId: UUID) async {
+    @discardableResult
+    func deleteLog(id: UUID, userId: UUID) async -> Bool {
+        errorMessage = nil
         do {
             try await dataService.deleteExerciseLog(id: id)
-            await fetchLogs(userId: userId)
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
+        await fetchLogs(userId: userId)
+        return true
     }
     
-    func updateLog(id: UUID, userId: UUID, weight: Double, note: String?) async {
+    @discardableResult
+    func updateLog(id: UUID, userId: UUID, weight: Double, note: String?) async -> Bool {
+        errorMessage = nil
         do {
             try await dataService.updateExerciseLog(id: id, weight: weight, note: note)
-            await fetchLogs(userId: userId)
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
+        await fetchLogs(userId: userId)
+        return true
     }
     
-    func addExercise(name: String, categoryId: UUID, description: String?) async {
+    @discardableResult
+    func addExercise(name: String, categoryId: UUID, description: String?) async -> Bool {
+        errorMessage = nil
         do {
             try await dataService.addExercise(name: name, categoryId: categoryId, description: description)
-            await fetchData() // Refresh exercises
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
+        return await fetchData() // Refresh exercises
     }
     
+    // MARK: - Lookups
+    
     func getExerciseName(id: UUID) -> String {
-        return exercises.first(where: { $0.id == id })?.name ?? "Unknown Exercise"
+        exerciseById[id]?.name ?? "Unknown Exercise"
     }
     
     func getCategoryName(id: UUID) -> String {
-        return categories.first(where: { $0.id == id })?.name ?? "Unknown Category"
+        categoryById[id]?.name ?? "Unknown Category"
     }
+    
+    /// Category name for an exercise ("" if unknown).
+    func categoryName(forExerciseId exerciseId: UUID) -> String {
+        guard let exercise = exerciseById[exerciseId] else { return "" }
+        return categoryById[exercise.categoryId]?.name ?? ""
+    }
+    
+    // MARK: - Colours
+    // One source of truth for category colours. Keyed by category *name*, so adding or
+    // reordering categories in the database never recolours existing ones.
+    
+    func categoryColor(forCategoryId categoryId: UUID?) -> Color {
+        guard let categoryId, let category = categoryById[categoryId] else { return .primary }
+        return Color.categoryColor(named: category.name)
+    }
+    
+    func categoryColor(forExerciseId exerciseId: UUID) -> Color {
+        guard let exercise = exerciseById[exerciseId] else { return .primary }
+        return categoryColor(forCategoryId: exercise.categoryId)
+    }
+    
+    /// Colours keyed by category name, for multi-series charts.
+    var categoryColorsByName: [String: Color] {
+        Dictionary(categories.map { ($0.name, Color.categoryColor(named: $0.name)) }, uniquingKeysWith: { first, _ in first })
+    }
+    
+    // MARK: - Streaks
+    
+    /// Every day with a strength log or (when provided) a HealthKit workout.
+    func workoutDays(including healthDates: Set<Date>) -> Set<Date> {
+        logDays.union(healthDates)
+    }
+    
+    /// Consecutive-day streak ending today (or yesterday, if today has no workout yet).
+    func streakInfo(healthDates: Set<Date>) -> (streak: Int, hasLoggedToday: Bool) {
+        let days = workoutDays(including: healthDates)
+        guard !days.isEmpty else { return (0, false) }
+        
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: today) else { return (0, false) }
+        
+        let hasLoggedToday = days.contains(today)
+        guard hasLoggedToday || days.contains(yesterday) else { return (0, false) }
+        
+        var streak = 0
+        var checkDate = hasLoggedToday ? today : yesterday
+        while days.contains(checkDate) {
+            streak += 1
+            guard let previous = calendar.date(byAdding: .day, value: -1, to: checkDate) else { break }
+            checkDate = previous
+        }
+        return (streak, hasLoggedToday)
+    }
+    
     // MARK: - Progress Calculation
     
     enum Timeframe: String, CaseIterable {
@@ -103,12 +272,21 @@ class AppViewModel: ObservableObject {
         case all = "ALL"
     }
     
+    /// Percentage change from `baseline` to `current`. A zero baseline (bodyweight movement
+    /// that became weighted) has no meaningful percentage, so it scores `current * 10`.
+    static func percentGain(from baseline: Double, to current: Double) -> Double {
+        if baseline > 0 {
+            return ((current - baseline) / baseline) * 100
+        } else if current > 0 {
+            return current * 10
+        }
+        return 0
+    }
+    
     func calculateProgress(for exerciseId: UUID) -> Progress? {
-        guard let exercise = exercises.first(where: { $0.id == exerciseId }) else { return nil }
+        guard let exercise = exerciseById[exerciseId] else { return nil }
         
-        let logs = exerciseLogs
-            .filter { $0.exerciseId == exerciseId }
-            .sorted { $0.timestamp > $1.timestamp }
+        let logs = logsByExercise[exerciseId] ?? []   // newest first
         
         guard let mostRecentLog = logs.first else {
             return Progress(
@@ -124,32 +302,9 @@ class AppViewModel: ObservableObject {
         }
         
         let currentWeight = mostRecentLog.weight
-        
         let previousWeight = logs.count > 1 ? logs[1].weight : nil
         let startingWeight = logs.last?.weight
         let personalRecord = logs.map { $0.weight }.max() ?? 0
-        
-        var percentGainFromPrevious: Double?
-        if let prev = previousWeight {
-            if prev > 0 {
-                percentGainFromPrevious = ((currentWeight - prev) / prev) * 100
-            } else if prev == 0 && currentWeight > 0 {
-                percentGainFromPrevious = currentWeight * 10
-            } else {
-                percentGainFromPrevious = 0
-            }
-        }
-        
-        var percentGainFromStart: Double?
-        if let start = startingWeight {
-            if start > 0 {
-                percentGainFromStart = ((currentWeight - start) / start) * 100
-            } else if start == 0 && currentWeight > 0 {
-                percentGainFromStart = currentWeight * 10
-            } else {
-                percentGainFromStart = 0
-            }
-        }
         
         return Progress(
             exercise: exercise,
@@ -157,62 +312,10 @@ class AppViewModel: ObservableObject {
             previousWeight: previousWeight,
             startingWeight: startingWeight,
             personalRecord: personalRecord,
-            percentGainFromPrevious: percentGainFromPrevious,
-            percentGainFromStart: percentGainFromStart,
+            percentGainFromPrevious: previousWeight.map { Self.percentGain(from: $0, to: currentWeight) },
+            percentGainFromStart: startingWeight.map { Self.percentGain(from: $0, to: currentWeight) },
             weightUnit: "lbs"
         )
-    }
-    
-
-    
-    func getProgressChartData(for exerciseId: UUID, timeframe: Timeframe) -> [ProgressChartDataPoint] {
-        let logs = exerciseLogs
-            .filter { $0.exerciseId == exerciseId }
-            .sorted { $0.timestamp < $1.timestamp }
-        
-        if logs.isEmpty { return [] }
-        
-        let cutoffDate = getCutoffDate(for: timeframe)
-        
-        // Filter logs by timeframe
-        let filteredLogs = timeframe == .all ? logs : logs.filter { $0.timestamp >= cutoffDate }
-        
-        // Backfill logic
-        var finalLogs = filteredLogs
-        if timeframe != .all, let firstLog = filteredLogs.first, firstLog.timestamp > cutoffDate {
-            // Find last log before cutoff
-            if let lastBefore = logs.last(where: { $0.timestamp < cutoffDate }) {
-                // Create synthetic log at cutoff
-                let syntheticLog = ExerciseLog(
-                    id: UUID(),
-                    userId: lastBefore.userId,
-                    exerciseId: lastBefore.exerciseId,
-                    weight: lastBefore.weight,
-                    timestamp: cutoffDate,
-                    note: "Backfill",
-                    weightUnit: lastBefore.weightUnit
-                )
-                finalLogs.insert(syntheticLog, at: 0)
-            }
-        }
-        
-        guard let startingWeight = finalLogs.first?.weight else { return [] }
-        
-        return finalLogs.map { log in
-            var percentGain: Double = 0
-            if startingWeight > 0 {
-                percentGain = ((log.weight - startingWeight) / startingWeight) * 100
-            } else if startingWeight == 0 && log.weight > 0 {
-                percentGain = log.weight * 10
-            }
-            
-            return ProgressChartDataPoint(
-                date: log.timestamp,
-                weight: log.weight,
-                percentGain: percentGain,
-                categoryValues: nil
-            )
-        }
     }
     
     func getCategoryProgressChartData(categoryId: UUID, timeframe: Timeframe) -> [ProgressChartDataPoint] {
@@ -276,7 +379,7 @@ class AppViewModel: ObservableObject {
         }
         
         // Convert to sorted array
-        var sortedDates = logsByDate.keys.sorted()
+        let sortedDates = logsByDate.keys.sorted()
         
         // Forward fill: for each date, carry forward missing exercise values from previous date
         for i in sortedDates.indices.dropFirst() {
@@ -296,12 +399,13 @@ class AppViewModel: ObservableObject {
             }
         }
         
+        let unit = weightUnit
         return sortedDates.map { date in
             ProgressChartDataPoint(
                 date: date,
                 weight: nil,
                 percentGain: nil,
-                categoryValues: logsByDate[date],
+                categoryValues: logsByDate[date]?.mapValues(unit.fromLbs),   // weights shown in the chosen unit
                 activeSeriesOnDate: activeExercisesByDate[date]
             )
         }
@@ -325,21 +429,15 @@ class AppViewModel: ObservableObject {
         var logsByDate: [Date: [String: [UUID: Double]]] = [:] // Date -> [CategoryName: [ExerciseID: PercentGain]]
         
         for log in sortedLogs {
-            guard let exercise = exercises.first(where: { $0.id == log.exerciseId }),
-                  let category = categories.first(where: { $0.id == exercise.categoryId }) else { continue }
+            guard let exercise = exerciseById[log.exerciseId],
+                  let category = categoryById[exercise.categoryId] else { continue }
             
             let date = Calendar.current.startOfDay(for: log.timestamp)
             let categoryName = category.name
             
             // Calculate percentage gain from start weight
             guard let startWeight = exerciseStartWeights[log.exerciseId] else { continue }
-            var percentGain: Double = 0
-            if startWeight > 0 {
-                percentGain = ((log.weight - startWeight) / startWeight) * 100
-            } else if startWeight == 0 && log.weight > 0 {
-                // Transition from bodyweight to weighted: use weight * 10 as gain
-                percentGain = log.weight * 10
-            }
+            let percentGain = Self.percentGain(from: startWeight, to: log.weight)
             
             if logsByDate[date] == nil {
                 logsByDate[date] = [:]
@@ -442,10 +540,11 @@ class AppViewModel: ObservableObject {
         
         let sortedDates = logsByDate.keys.sorted()
         
+        let unit = weightUnit
         return sortedDates.map { date in
             ProgressChartDataPoint(
                 date: date,
-                weight: logsByDate[date],
+                weight: logsByDate[date].map(unit.fromLbs),
                 percentGain: nil,
                 categoryValues: nil
             )
@@ -463,8 +562,7 @@ class AppViewModel: ObservableObject {
         var prs: [PersonalRecord] = []
         
         for exercise in exercises {
-            let logs = exerciseLogs.filter { $0.exerciseId == exercise.id }
-            if let maxLog = logs.max(by: { $0.weight < $1.weight }) {
+            if let maxLog = logsByExercise[exercise.id]?.max(by: { $0.weight < $1.weight }) {
                 prs.append(PersonalRecord(
                     exerciseName: exercise.name,
                     weight: maxLog.weight,

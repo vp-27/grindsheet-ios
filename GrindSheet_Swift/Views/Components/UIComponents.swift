@@ -8,66 +8,6 @@ private struct ScrollOffsetPreferenceKey: PreferenceKey {
     }
 }
 
-// MARK: - Glass Card View
-struct GlassCard<Content: View>: View {
-    let content: Content
-    var cornerRadius: CGFloat = 20
-    var padding: CGFloat = 16
-    
-    init(cornerRadius: CGFloat = 20, padding: CGFloat = 16, @ViewBuilder content: () -> Content) {
-        self.cornerRadius = cornerRadius
-        self.padding = padding
-        self.content = content()
-    }
-    
-    var body: some View {
-        content
-            .padding(padding)
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(Color.glassBorder, lineWidth: 0.5)
-            )
-    }
-}
-
-// MARK: - Category Badge
-struct CategoryBadge: View {
-    let name: String
-    let color: Color
-    var size: Size = .medium
-    
-    enum Size {
-        case small, medium, large
-        
-        var fontSize: CGFloat {
-            switch self {
-            case .small: return 10
-            case .medium: return 12
-            case .large: return 14
-            }
-        }
-        
-        var padding: EdgeInsets {
-            switch self {
-            case .small: return EdgeInsets(top: 3, leading: 6, bottom: 3, trailing: 6)
-            case .medium: return EdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 10)
-            case .large: return EdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)
-            }
-        }
-    }
-    
-    var body: some View {
-        Text(name)
-            .font(.system(size: size.fontSize, weight: .semibold))
-            .foregroundColor(color)
-            .padding(size.padding)
-            .background(color.opacity(0.15))
-            .clipShape(Capsule())
-    }
-}
-
 
 // MARK: - Mini Progress Chart
 struct MiniProgressChart: View {
@@ -76,48 +16,27 @@ struct MiniProgressChart: View {
     
     var body: some View {
         GeometryReader { geometry in
-            let width = geometry.size.width
-            let height = geometry.size.height
+            let points = chartPoints(in: geometry.size)
             
-            let minVal = data.min() ?? 0
-            let maxVal = data.max() ?? 1
-            let range = maxVal - minVal > 0 ? maxVal - minVal : 1
-            
+            // Line
             Path { path in
-                let points = data.enumerated().map { (index, value) -> CGPoint in
-                    let x = width * CGFloat(index) / CGFloat(max(1, data.count - 1))
-                    let y = height - (height * 0.8) * CGFloat((value - minVal) / range) - height * 0.1
-                    return CGPoint(x: x, y: y)
-                }
-                
                 guard let first = points.first else { return }
                 path.move(to: first)
-                
                 for point in points.dropFirst() {
                     path.addLine(to: point)
                 }
             }
             .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             
-            // Gradient fill
+            // Gradient fill under the line
             Path { path in
-                let points = data.enumerated().map { (index, value) -> CGPoint in
-                    let x = width * CGFloat(index) / CGFloat(max(1, data.count - 1))
-                    let y = height - (height * 0.8) * CGFloat((value - minVal) / range) - height * 0.1
-                    return CGPoint(x: x, y: y)
-                }
-                
-                guard let first = points.first else { return }
-                path.move(to: CGPoint(x: first.x, y: height))
+                guard let first = points.first, let last = points.last else { return }
+                path.move(to: CGPoint(x: first.x, y: geometry.size.height))
                 path.addLine(to: first)
-                
                 for point in points.dropFirst() {
                     path.addLine(to: point)
                 }
-                
-                if let last = points.last {
-                    path.addLine(to: CGPoint(x: last.x, y: height))
-                }
+                path.addLine(to: CGPoint(x: last.x, y: geometry.size.height))
                 path.closeSubpath()
             }
             .fill(
@@ -127,6 +46,19 @@ struct MiniProgressChart: View {
                     endPoint: .bottom
                 )
             )
+        }
+    }
+    
+    /// Normalised points (10% vertical padding) shared by the line and the fill.
+    private func chartPoints(in size: CGSize) -> [CGPoint] {
+        let minVal = data.min() ?? 0
+        let maxVal = data.max() ?? 1
+        let range = maxVal - minVal > 0 ? maxVal - minVal : 1
+        
+        return data.enumerated().map { index, value in
+            let x = size.width * CGFloat(index) / CGFloat(max(1, data.count - 1))
+            let y = size.height - (size.height * 0.8) * CGFloat((value - minVal) / range) - size.height * 0.1
+            return CGPoint(x: x, y: y)
         }
     }
 }
@@ -148,7 +80,7 @@ struct StreakBadge: View {
                 .shadow(color: streak > 0 && hasLoggedToday ? .orange.opacity(0.5) : .clear, radius: 3)
             
             Text("\(streak)")
-                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .scaledFont(size: 15, weight: .bold, design: .rounded)
                 .foregroundColor(streak > 0 && hasLoggedToday ? .orange : .secondary)
         }
         .padding(.horizontal, 4)
@@ -167,7 +99,6 @@ struct ScrollableSegmentPicker<T: Hashable>: View {
     var showBackground: Bool = true  // Set to false when used inside Forms
     
     @Environment(\.colorScheme) var colorScheme
-    @Namespace private var animation
     @State private var contentSize: CGSize = .zero
     @State private var scrollViewSize: CGSize = .zero
     @State private var scrollOffset: CGFloat = 0
@@ -205,6 +136,7 @@ struct ScrollableSegmentPicker<T: Hashable>: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
+                GlassEffectContainer(spacing: 6) {
                 HStack(spacing: 6) {
                     // "All" option if enabled
                     if showAllOption {
@@ -228,6 +160,7 @@ struct ScrollableSegmentPicker<T: Hashable>: View {
                         .id(item.id)
                     }
                 }
+                }
                 .padding(.horizontal, showBackground ? 5 : 0)
                 .padding(.vertical, showBackground ? 5 : 0)
                 .background(
@@ -235,7 +168,7 @@ struct ScrollableSegmentPicker<T: Hashable>: View {
                         Group {
                             if showBackground {
                                 Capsule()
-                                    .fill(Color(UIColor.secondarySystemBackground))
+                                    .fill(Color.cardSurface)
                             } else {
                                 Color.clear
                             }
@@ -278,49 +211,26 @@ struct ScrollableSegmentPicker<T: Hashable>: View {
     
     private func segmentButton(id: T?, title: String, color: Color, isSelected: Bool) -> some View {
         Button {
-            // Enhanced haptic feedback based on selection state
-            let haptic = UIImpactFeedbackGenerator(style: isSelected ? .light : .medium)
-            haptic.impactOccurred()
-            
-            // Subtle selection confirmation haptic
-            if !isSelected {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    let selectionHaptic = UISelectionFeedbackGenerator()
-                    selectionHaptic.selectionChanged()
-                }
-            }
+            // One crisp tick when the choice actually changes (re-tapping the active chip is silent)
+            if !isSelected { Haptics.selection() }
             
             withAnimation(.smooth(duration: 0.4, extraBounce: 0.08)) {
                 selection = id
             }
         } label: {
             Text(title)
-                .font(.system(size: 13, weight: isSelected ? .semibold : .medium, design: .rounded))
+                .scaledFont(size: 13, weight: isSelected ? .semibold : .medium, design: .rounded)
                 .foregroundColor(isSelected ? selectedTextColor(for: color) : color.opacity(0.9))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 9)
                 .contentShape(Capsule())
-                .background {
-                    if isSelected {
-                        Capsule()
-                            .fill(color.gradient)
-                            .matchedGeometryEffect(id: "selectedSegment", in: animation)
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(color.opacity(0.2), lineWidth: 0.5)
-                                    .blendMode(.plusLighter)
-                            )
-                    } else {
-                        Capsule()
-                            .fill(.ultraThinMaterial)
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(color.opacity(0.15), lineWidth: 0.5)
-                            )
-                    }
-                }
+                // Liquid Glass chip: the selected one is tinted with its category colour
+                .glassEffect(
+                    isSelected ? .regular.tint(color).interactive() : .regular.interactive(),
+                    in: .capsule
+                )
         }
-        .buttonStyle(ScaleButtonStyle(scale: 0.96))
+        .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
     
@@ -330,71 +240,6 @@ struct ScrollableSegmentPicker<T: Hashable>: View {
             return colorScheme == .dark ? .black : .white
         }
         return .white
-    }
-}
-
-// MARK: - Compact Category Picker (For Forms/Sheets - iOS Segmented Style)
-/// A more compact version for use in forms and sheets
-struct CompactCategoryPicker: View {
-    let categories: [Category]
-    @Binding var selectedCategory: Category?
-    var categoryColors: (Int) -> Color = { Color.categoryColor(for: $0) }
-    
-    var body: some View {
-        let items: [ScrollableSegmentPicker<UUID>.SegmentItem] = categories.enumerated().map { index, category in
-            ScrollableSegmentPicker<UUID>.SegmentItem(
-                id: category.id,
-                title: category.name,
-                color: categoryColors(index)
-            )
-        }
-        
-        ScrollableSegmentPicker<UUID>(
-            items: items,
-            selection: Binding(
-                get: { selectedCategory?.id },
-                set: { newId in
-                    selectedCategory = categories.first { $0.id == newId }
-                }
-            )
-        )
-    }
-}
-
-// MARK: - Weekly Category Circle
-struct WeeklyCircle: View {
-    let categoryName: String
-    let color: Color
-    let isCompleted: Bool
-    let hasWarning: Bool
-    
-    var body: some View {
-        VStack(spacing: 6) {
-            ZStack {
-                Circle()
-                    .stroke(color.opacity(0.3), lineWidth: 3)
-                    .frame(width: 44, height: 44)
-                
-                if hasWarning && !isCompleted {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 18))
-                        .foregroundColor(.orange)
-                } else if isCompleted {
-                    Circle()
-                        .fill(color)
-                        .frame(width: 44, height: 44)
-                    
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(.white)
-                }
-            }
-            
-            Text(categoryName)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-        }
     }
 }
 
@@ -413,30 +258,28 @@ struct EmptyStateView: View {
                 .foregroundColor(.secondary.opacity(0.5))
             
             Text(title)
-                .font(.system(size: 18, weight: .semibold))
+                .scaledFont(size: 18, weight: .semibold)
                 .foregroundColor(.primary)
             
             Text(message)
-                .font(.system(size: 14))
+                .scaledFont(size: 14)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
             
             if let action = action, let actionTitle = actionTitle {
                 Button(action: action) {
                     Text(actionTitle)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 10)
-                        .background(Color.primary)
-                        .clipShape(Capsule())
+                        .scaledFont(size: 14, weight: .semibold)
+                        .padding(.horizontal, 8)
                 }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(.brandColor)
             }
         }
         .padding(32)
         .frame(maxWidth: .infinity)
-        .background(Color(UIColor.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .appCard(cornerRadius: Radius.xl)
     }
 }
 
@@ -454,150 +297,6 @@ struct TimeframePicker: View {
     }
 }
 
-// MARK: - Activity Log Row
-struct ActivityLogRow: View {
-    let exerciseName: String
-    let weight: Double
-    let timestamp: Date
-    let categoryColor: Color
-    let note: String?
-    
-    var body: some View {
-        HStack(spacing: 12) {
-            // Category indicator
-            Circle()
-                .fill(categoryColor)
-                .frame(width: 8, height: 8)
-            
-            VStack(alignment: .leading, spacing: 2) {
-                Text(exerciseName)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundColor(.primary)
-                
-                HStack(spacing: 8) {
-                    Text(timestamp.formattedRelative())
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                    
-                    if let note = note, !note.isEmpty {
-                        Text("•")
-                            .foregroundColor(.secondary)
-                        Text(note)
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-            }
-            
-            Spacer()
-            
-            Text("\(weight.formatted()) lbs")
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-                .foregroundColor(.primary)
-        }
-        .padding(14)
-        .background(Color(UIColor.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-}
-
-// MARK: - PR Card
-struct PRCard: View {
-    let exerciseName: String
-    let weight: Double
-    let date: Date
-    let rank: Int?
-    
-    var body: some View {
-        HStack(spacing: 14) {
-            if let rank = rank {
-                ZStack {
-                    Circle()
-                        .fill(rankColor.opacity(0.15))
-                        .frame(width: 36, height: 36)
-                    
-                    if rank <= 3 {
-                        Image(systemName: rank == 1 ? "trophy.fill" : "medal.fill")
-                            .font(.system(size: 16))
-                            .foregroundColor(rankColor)
-                    } else {
-                        Text("#\(rank)")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(rankColor)
-                    }
-                }
-            }
-            
-            VStack(alignment: .leading, spacing: 2) {
-                Text(exerciseName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(.primary)
-                
-                Text(date.formattedRelative())
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
-            }
-            
-            Spacer()
-            
-            Text("\(weight.formatted()) lbs")
-                .font(.system(size: 18, weight: .bold, design: .rounded))
-                .foregroundColor(.primary)
-        }
-        .padding(14)
-        .background(Color(UIColor.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-    
-    private var rankColor: Color {
-        switch rank {
-        case 1: return .yellow
-        case 2: return Color(hex: "C0C0C0") // Silver
-        case 3: return Color(hex: "CD7F32") // Bronze
-        default: return .secondary
-        }
-    }
-}
-
-// MARK: - Section Header
-struct SectionHeader: View {
-    let title: String
-    var subtitle: String? = nil
-    var action: (() -> Void)? = nil
-    var actionTitle: String? = nil
-    
-    var body: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.brandHeading(size: 20))
-                    .foregroundColor(.primary)
-                
-                if let subtitle = subtitle {
-                    Text(subtitle)
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondary)
-                }
-            }
-            
-            Spacer()
-            
-            if let action = action, let actionTitle = actionTitle {
-                Button(action: action) {
-                    HStack(spacing: 4) {
-                        Text(actionTitle)
-                            .font(.system(size: 14, weight: .medium))
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .foregroundColor(.secondary)
-                }
-            }
-        }
-    }
-}
-
 
 // MARK: - Search Bar
 struct SearchBar: View {
@@ -611,7 +310,7 @@ struct SearchBar: View {
                 .foregroundColor(.secondary)
             
             TextField(placeholder, text: $text)
-                .font(.system(size: 16))
+                .scaledFont(size: 16)
             
             if !text.isEmpty {
                 Button(action: { text = "" }) {
@@ -650,6 +349,7 @@ struct ExerciseCardIsland: View {
     let miniChartData: [Double]?
     
     @Environment(\.colorScheme) var colorScheme
+    @EnvironmentObject private var appViewModel: AppViewModel
     
     init(
         exerciseName: String,
@@ -677,14 +377,14 @@ struct ExerciseCardIsland: View {
                     // Top row: Exercise name + PR badge
                     HStack(alignment: .center, spacing: 6) {
                         Text(exerciseName)
-                            .font(.system(size: 15, weight: .semibold))
+                            .scaledFont(size: 15, weight: .semibold)
                             .foregroundColor(categoryColor)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
                         
                         if isPR {
                             Text("PR")
-                                .font(.system(size: 10, weight: .bold))
+                                .scaledFont(size: 10, weight: .bold)
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
@@ -703,11 +403,11 @@ struct ExerciseCardIsland: View {
                     HStack(alignment: .center, spacing: 16) {
                         // Weight and percent gain
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text(weight.formatted())
-                                .font(.system(size: 24, weight: .bold, design: .rounded))
+                            Text(appViewModel.weightUnit.format(weight))
+                                .scaledFont(size: 24, weight: .bold, design: .rounded)
                                 .foregroundColor(.primary)
-                            Text("lbs")
-                                .font(.system(size: 13, weight: .medium))
+                            Text(appViewModel.weightUnit.symbol)
+                                .scaledFont(size: 13, weight: .medium)
                                 .foregroundColor(.secondary)
                             
                             if let gain = percentGain, gain != 0 {
@@ -715,7 +415,7 @@ struct ExerciseCardIsland: View {
                                     Image(systemName: gain > 0 ? "arrow.up.right" : "arrow.down.right")
                                         .font(.system(size: 9, weight: .semibold))
                                     Text("\(abs(gain).formatted())%")
-                                        .font(.system(size: 12, weight: .semibold))
+                                        .scaledFont(size: 12, weight: .semibold)
                                 }
                                 .foregroundColor(gain > 0 ? .positiveGain : .negativeGain)
                                 .padding(.leading, 4)
@@ -771,16 +471,16 @@ struct HealthMetricCardIsland: View {
                 // Label and value
                 VStack(alignment: .leading, spacing: 2) {
                     Text(type.label)
-                        .font(.system(size: 13, weight: .medium))
+                        .scaledFont(size: 13, weight: .medium)
                         .foregroundColor(.secondary)
                     
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(type.format(value: value))
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .scaledFont(size: 20, weight: .bold, design: .rounded)
                             .foregroundColor(.primary)
                         
                         Text(type.unit)
-                            .font(.system(size: 12, weight: .medium))
+                            .scaledFont(size: 12, weight: .medium)
                             .foregroundColor(.secondary)
                     }
                 }
@@ -789,7 +489,7 @@ struct HealthMetricCardIsland: View {
                 
                 if let subtitle = subtitle {
                     Text(subtitle)
-                        .font(.system(size: 12, weight: .medium))
+                        .scaledFont(size: 12, weight: .medium)
                         .foregroundColor(.secondary)
                 }
                 
@@ -826,19 +526,19 @@ struct WorkoutRowIsland: View {
                 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(workout.activityName)
-                        .font(.system(size: 14, weight: .semibold))
+                        .scaledFont(size: 14, weight: .semibold)
                         .foregroundColor(.primary)
                     
                     HStack(spacing: 8) {
                         if workout.duration > 0 {
                             Label("\(Int(workout.duration / 60)) min", systemImage: "clock")
-                                .font(.system(size: 12, weight: .medium))
+                                .scaledFont(size: 12, weight: .medium)
                                 .foregroundColor(.secondary)
                         }
                         
                         if workout.calories > 0 {
                             Label("\(Int(workout.calories)) cal", systemImage: "flame")
-                                .font(.system(size: 12, weight: .medium))
+                                .scaledFont(size: 12, weight: .medium)
                                 .foregroundColor(.secondary)
                         }
                     }
@@ -849,7 +549,7 @@ struct WorkoutRowIsland: View {
                 // Time
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(workout.startDate, format: .dateTime.hour().minute())
-                        .font(.system(size: 12, weight: .medium))
+                        .scaledFont(size: 12, weight: .medium)
                         .foregroundColor(.secondary)
                     
                     Image(systemName: "chevron.right")

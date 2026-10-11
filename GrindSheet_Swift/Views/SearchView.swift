@@ -17,7 +17,6 @@ struct SearchView: View {
     @State private var cachedCategoryQuickFilters: [(name: String, count: Int, color: Color)] = []
     @State private var cachedRecentExercises: [Exercise] = []
     @State private var cachedFrequentlyLogged: [FrequentLoggedItem] = []
-    @State private var cachedLogsByExercise: [UUID: [ExerciseLog]] = [:]
 
     private struct FrequentLoggedItem: Identifiable {
         let exercise: Exercise
@@ -39,7 +38,7 @@ struct SearchView: View {
                 return true
             }
             // Then category
-            let categoryName = appViewModel.categories.first(where: { $0.id == exercise.categoryId })?.name ?? ""
+            let categoryName = appViewModel.categoryById[exercise.categoryId]?.name ?? ""
             if categoryName.localizedCaseInsensitiveContains(normalizedQuery) {
                 return true
             }
@@ -97,7 +96,7 @@ struct SearchView: View {
                     Image(systemName: "person.crop.circle")
                         .font(.system(size: 20, weight: .semibold))
                 }
-                .accessibilityLabel("Open profile")
+                .accessibilityLabel("Open settings")
             }
         }
         .onAppear {
@@ -108,10 +107,9 @@ struct SearchView: View {
             }
             rebuildCaches()
         }
-        .onChange(of: appViewModel.exerciseLogs.count) { _, _ in
-            rebuildCaches()
-        }
-        .onChange(of: appViewModel.exercises.count) { _, _ in
+        // Fires for any change to logs, exercises or categories (including edits that keep the
+        // same count, which previously left these caches stale)
+        .onChange(of: appViewModel.dataRevision) { _, _ in
             rebuildCaches()
         }
         .onSubmit(of: .search) {
@@ -134,48 +132,30 @@ struct SearchView: View {
 
     // MARK: - Cache Rebuilding (runs off body evaluation)
     private func rebuildCaches() {
-        // Build log index by exercise ID once
-        let logIndex = Dictionary(grouping: appViewModel.exerciseLogs, by: { $0.exerciseId })
-        cachedLogsByExercise = logIndex
-
         // Category quick filters
-        cachedCategoryQuickFilters = appViewModel.categories.enumerated().compactMap { index, category in
+        cachedCategoryQuickFilters = appViewModel.categories.compactMap { category in
             let count = appViewModel.exercises.filter { $0.categoryId == category.id }.count
             guard count > 0 else { return nil }
-            return (category.name, count, Color.categoryColor(for: index))
+            return (category.name, count, appViewModel.categoryColor(forCategoryId: category.id))
         }
 
-        // Recent exercises (from logs)
-        let recentIds = appViewModel.exerciseLogs
-            .sorted { $0.timestamp > $1.timestamp }
-            .map { $0.exerciseId }
-
-        var seen = Set<UUID>()
-        var recentResults: [Exercise] = []
-        for id in recentIds where !seen.contains(id) {
-            if let exercise = appViewModel.exercises.first(where: { $0.id == id }) {
-                recentResults.append(exercise)
-                seen.insert(id)
-            }
-            if recentResults.count >= 6 { break }
-        }
-        cachedRecentExercises = recentResults
+        // Recent exercises: progress items are already sorted by most recent log
+        cachedRecentExercises = appViewModel.progressItems.prefix(6).map(\.exercise)
 
         // Frequently logged
-        cachedFrequentlyLogged = logIndex.compactMap { exerciseId, logs -> FrequentLoggedItem? in
-            guard let exercise = appViewModel.exercises.first(where: { $0.id == exerciseId }) else {
-                return nil
+        cachedFrequentlyLogged = appViewModel.logsByExercise
+            .compactMap { exerciseId, logs -> FrequentLoggedItem? in
+                guard let exercise = appViewModel.exerciseById[exerciseId] else { return nil }
+                return FrequentLoggedItem(exercise: exercise, count: logs.count)
             }
-            return FrequentLoggedItem(exercise: exercise, count: logs.count)
-        }
-        .sorted {
-            if $0.count == $1.count {
-                return $0.exercise.name < $1.exercise.name
+            .sorted {
+                if $0.count == $1.count {
+                    return $0.exercise.name < $1.exercise.name
+                }
+                return $0.count > $1.count
             }
-            return $0.count > $1.count
-        }
-        .prefix(3)
-        .map { $0 }
+            .prefix(3)
+            .map { $0 }
     }
 
     private var emptySearchState: some View {
@@ -194,7 +174,7 @@ struct SearchView: View {
                                 Spacer()
 
                                 Text("\(item.count)x")
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .scaledFont(size: 12, weight: .semibold)
                                     .foregroundColor(.secondary)
                             }
                             .contentShape(Rectangle())
@@ -212,13 +192,13 @@ struct SearchView: View {
                         } label: {
                             HStack {
                                 Text(item.exercise.name)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundColor(categoryColor(for: item.exercise.categoryId))
+                                    .scaledFont(size: 15, weight: .semibold)
+                                    .foregroundColor(appViewModel.categoryColor(forCategoryId: item.exercise.categoryId))
 
                                 Spacer()
 
                                 Text("\(item.count)")
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .scaledFont(size: 12, weight: .semibold)
                                     .foregroundColor(.secondary)
                             }
                             .contentShape(Rectangle())
@@ -232,13 +212,23 @@ struct SearchView: View {
                 Section("Recent Searches") {
                     ForEach(recentQueries, id: \.self) { item in
                         HStack(spacing: 10) {
-                            Image(systemName: "clock.arrow.circlepath")
-                                .foregroundColor(.secondary)
+                            Button {
+                                Haptics.tap()
+                                query = item
+                                isSearchPresented = true
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "clock.arrow.circlepath")
+                                        .foregroundColor(.secondary)
 
-                            Text(item)
-                                .foregroundColor(.primary)
+                                    Text(item)
+                                        .foregroundColor(.primary)
 
-                            Spacer()
+                                    Spacer()
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
 
                             Button {
                                 removeRecentQuery(item)
@@ -247,11 +237,7 @@ struct SearchView: View {
                                     .foregroundColor(.secondary)
                             }
                             .buttonStyle(.plain)
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            query = item
-                            isSearchPresented = true
+                            .accessibilityLabel("Remove \(item) from recent searches")
                         }
                     }
 
@@ -272,13 +258,13 @@ struct SearchView: View {
                         } label: {
                             HStack {
                                 Text(item.name)
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .scaledFont(size: 15, weight: .semibold)
                                     .foregroundColor(item.color)
 
                                 Spacer()
 
                                 Text("\(item.count)")
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .scaledFont(size: 12, weight: .semibold)
                                     .foregroundColor(.secondary)
                             }
                             .contentShape(Rectangle())
@@ -296,8 +282,8 @@ struct SearchView: View {
                         } label: {
                             HStack {
                                 Text(exercise.name)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundColor(categoryColor(for: exercise.categoryId))
+                                    .scaledFont(size: 15, weight: .semibold)
+                                    .foregroundColor(appViewModel.categoryColor(forCategoryId: exercise.categoryId))
 
                                 Spacer()
 
@@ -310,15 +296,6 @@ struct SearchView: View {
                         .buttonStyle(.plain)
                     }
                 }
-            }
-
-            Section("How Search Works") {
-                Label("Type exercise name or category", systemImage: "magnifyingglass")
-                Label("Tap a result to open exercise details", systemImage: "arrow.up.right.square")
-            }
-
-            Section("Available Data") {
-                infoRow(title: "Exercises", value: "\(appViewModel.exercises.count)")
             }
         }
         .listStyle(.insetGrouped)
@@ -343,8 +320,7 @@ struct SearchView: View {
                 Section("Exercises") {
                     ForEach(Array(filteredExercises.prefix(40))) { exercise in
                         Button {
-                            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-                            impactFeedback.impactOccurred()
+                            Haptics.tap()
                             saveRecentQuery(query)
                             selectedExerciseForSheet = exercise
                         } label: {
@@ -364,42 +340,41 @@ struct SearchView: View {
     }
 
     private func exerciseResultRow(_ exercise: Exercise) -> some View {
-        let color = categoryColor(for: exercise.categoryId)
-        let category = appViewModel.categories.first(where: { $0.id == exercise.categoryId })
-        let logs = cachedLogsByExercise[exercise.id]?.sorted { $0.timestamp > $1.timestamp } ?? []
-        let latestLog = logs.first
-        let miniChartData = Array(logs.prefix(5).reversed().map { $0.weight })
-        let latestNote = latestNoteForExercise(logs)
+        let color = appViewModel.categoryColor(forCategoryId: exercise.categoryId)
+        let category = appViewModel.categoryById[exercise.categoryId]
+        // Same numbers the dashboard shows (latest weight, gain vs previous, PR flag)
+        let item = appViewModel.progressItemById[exercise.id]
+        let latestNote = latestNoteForExercise(appViewModel.logsByExercise[exercise.id] ?? [])
 
         return VStack(alignment: .leading, spacing: 0) {
-            if let latestLog {
+            if let item {
                 ExerciseCardIsland(
                     exerciseName: exercise.name,
-                    weight: latestLog.weight,
+                    weight: item.currentWeight,
                     categoryColor: color,
-                    percentGain: percentGainForExercise(logs),
-                    isPR: isPersonalRecord(logs),
-                    timestamp: latestLog.timestamp,
-                    miniChartData: miniChartData.count > 1 ? miniChartData : nil
+                    percentGain: item.percentGain,
+                    isPR: item.isPR,
+                    timestamp: item.lastLogTimestamp,
+                    miniChartData: item.miniChartData.count > 1 ? item.miniChartData : nil
                 )
             } else {
                 VStack(spacing: 0) {
                     HStack(alignment: .center, spacing: 12) {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(exercise.name)
-                                .font(.system(size: 15, weight: .semibold))
+                                .scaledFont(size: 15, weight: .semibold)
                                 .foregroundColor(color)
                                 .lineLimit(2)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 if let category {
                                     Text(category.name)
-                                        .font(.system(size: 12, weight: .medium))
+                                        .scaledFont(size: 12, weight: .medium)
                                         .foregroundColor(.secondary)
                                 }
 
                                 Text("No logs yet")
-                                    .font(.system(size: 13))
+                                    .scaledFont(size: 13)
                                     .foregroundColor(.secondary)
                             }
                         }
@@ -420,50 +395,23 @@ struct SearchView: View {
 
             if let latestNote {
                 Text(latestNote)
-                    .font(.system(size: 14))
+                    .scaledFont(size: 14)
                     .foregroundColor(.secondary)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
                             .fill(Color(UIColor.tertiarySystemFill))
                     )
                     .padding(.horizontal, 16)
                     .padding(.bottom, 12)
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(.regularMaterial)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(color.opacity(0.14), lineWidth: 1)
-        )
+        .appCard(tint: color)
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
         .contentShape(Rectangle())
-    }
-
-    private func percentGainForExercise(_ logs: [ExerciseLog]) -> Double? {
-        guard logs.count >= 2 else { return nil }
-
-        let currentWeight = logs[0].weight
-        let previousWeight = logs[1].weight
-        guard previousWeight > 0 else { return nil }
-
-        return ((currentWeight - previousWeight) / previousWeight) * 100
-    }
-
-    private func isPersonalRecord(_ logs: [ExerciseLog]) -> Bool {
-        guard logs.count >= 2 else { return false }
-
-        let currentWeight = logs[0].weight
-        let previousWeight = logs[1].weight
-        let personalRecord = logs.map(\.weight).max() ?? currentWeight
-
-        return currentWeight == personalRecord && currentWeight > previousWeight
     }
 
     private func latestNoteForExercise(_ logs: [ExerciseLog]) -> String? {
@@ -473,11 +421,6 @@ struct SearchView: View {
         }
 
         return rawNote
-    }
-
-    private func categoryColor(for categoryId: UUID) -> Color {
-        let index = appViewModel.categories.firstIndex(where: { $0.id == categoryId }) ?? 0
-        return Color.categoryColor(for: index)
     }
 
     private func saveRecentQuery(_ rawQuery: String) {
@@ -498,16 +441,5 @@ struct SearchView: View {
     private func removeRecentQuery(_ item: String) {
         let updated = recentQueries.filter { $0 != item }
         recentQueriesStorage = updated.joined(separator: "\n")
-    }
-
-    private func infoRow(title: String, value: String) -> some View {
-        HStack {
-            Text(title)
-                .foregroundColor(.secondary)
-            Spacer()
-            Text(value)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.primary)
-        }
     }
 }
