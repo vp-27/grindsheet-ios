@@ -598,7 +598,7 @@ struct EditLogSheet: View {
         self.exerciseName = exerciseName
         self.categoryColor = categoryColor
         self.onSave = onSave
-        _weight = State(initialValue: "\(Int(log.weight))")
+        _weight = State(initialValue: log.weight.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(log.weight)) : String(log.weight))
         _note = State(initialValue: log.note ?? "")
     }
     

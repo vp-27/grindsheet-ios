@@ -17,7 +17,8 @@ struct ExerciseDetailView: View {
     
     // Chart scrubbing state
     @State private var selectedChartPoint: ProgressChartDataPoint? = nil
-    @State private var isScrubbing = false
+    @State private var scrubHaptics = ScrubHaptics()
+    @State private var clearSelectionTask: Task<Void, Never>?
     
     // Get category for this exercise
     private var category: Category? {
@@ -252,31 +253,33 @@ struct ExerciseDetailView: View {
                             .gesture(
                                 DragGesture(minimumDistance: 0)
                                     .onChanged { value in
-                                        isScrubbing = true
-                                        let xPosition = value.location.x
+                                        // A new touch cancels any pending "clear selection" from the last one
+                                        if clearSelectionTask != nil {
+                                            clearSelectionTask?.cancel()
+                                            clearSelectionTask = nil
+                                        }
+                                        if selectedChartPoint == nil { scrubHaptics.begin() }
                                         
-                                        // Find the closest data point
-                                        if let date: Date = proxy.value(atX: xPosition) {
-                                            // Find closest point by date
-                                            let closest = sortedChartData.min { a, b in
-                                                abs(a.date.timeIntervalSince(date)) < abs(b.date.timeIntervalSince(date))
-                                            }
-                                            if let point = closest {
-                                                if selectedChartPoint?.id != point.id {
-                                                    // Haptic feedback when changing points (matching dashboard)
-                                                    let selectionFeedback = UISelectionFeedbackGenerator()
-                                                    selectionFeedback.selectionChanged()
-                                                }
-                                                selectedChartPoint = point
-                                            }
+                                        // Find the closest data point to the finger
+                                        guard let date: Date = proxy.value(atX: value.location.x),
+                                              let point = sortedChartData.min(by: {
+                                                  abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date))
+                                              }) else { return }
+                                        
+                                        // Throttled tick, only when the highlighted point actually changes
+                                        scrubHaptics.move(to: point.id)
+                                        if selectedChartPoint?.id != point.id {
+                                            selectedChartPoint = point
                                         }
                                     }
                                     .onEnded { _ in
-                                        // Keep the selection visible briefly, then clear
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                        scrubHaptics.end()
+                                        // Keep the selection visible briefly, then clear (cancellable)
+                                        clearSelectionTask = Task { @MainActor in
+                                            try? await Task.sleep(for: .seconds(1.5))
+                                            guard !Task.isCancelled else { return }
                                             withAnimation(.easeOut(duration: 0.3)) {
                                                 selectedChartPoint = nil
-                                                isScrubbing = false
                                             }
                                         }
                                     }

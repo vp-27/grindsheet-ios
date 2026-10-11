@@ -13,7 +13,10 @@ struct Progress: Identifiable, Codable {
 }
 
 struct ProgressChartDataPoint: Identifiable {
-    let id = UUID()
+    /// Stable identity: every chart builder emits at most one point per day, so the date
+    /// is a safe id. A random UUID here changed on every recomputation, which broke
+    /// selection comparison during scrubbing (and made haptics fire on every drag event).
+    var id: Date { date }
     let date: Date
     let weight: Double?
     let percentGain: Double?

@@ -319,7 +319,7 @@ struct ScrubbableMultiLineChart: View {
     @Binding var scrubData: ChartScrubData?
     
     @State private var selectedDataPoint: ProgressChartDataPoint?
-    @State private var lastSelectedId: UUID?
+    @State private var lastSelectedId: Date?
     
     // Check if we're currently scrubbing
     private var isScrubbing: Bool {

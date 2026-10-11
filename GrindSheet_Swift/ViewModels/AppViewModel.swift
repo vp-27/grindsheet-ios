@@ -279,7 +279,7 @@ class AppViewModel: ObservableObject {
         var sortedDates = logsByDate.keys.sorted()
         
         // Forward fill: for each date, carry forward missing exercise values from previous date
-        for i in 1..<sortedDates.count {
+        for i in sortedDates.indices.dropFirst() {
             let currentDate = sortedDates[i]
             let previousDate = sortedDates[i - 1]
             
