@@ -162,6 +162,24 @@ class AppViewModel: ObservableObject {
         return true
     }
     
+    /// Saves several logs at once (used by import). All-or-nothing; weights are in pounds.
+    @discardableResult
+    func addLogs(userId: UUID, items: [(exerciseId: UUID, weightInLbs: Double, note: String?)]) async -> Bool {
+        errorMessage = nil
+        let logs = items.map {
+            ExerciseLog(id: UUID(), userId: userId, exerciseId: $0.exerciseId, weight: $0.weightInLbs,
+                        timestamp: Date(), note: $0.note, weightUnit: "lbs")
+        }
+        do {
+            try await dataService.addExerciseLogs(logs: logs)
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+        await fetchLogs(userId: userId)
+        return true
+    }
+    
     @discardableResult
     func deleteLog(id: UUID, userId: UUID) async -> Bool {
         errorMessage = nil

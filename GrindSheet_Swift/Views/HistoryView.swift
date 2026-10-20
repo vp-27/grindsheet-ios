@@ -33,6 +33,8 @@ struct HistoryView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var healthViewModel: HealthViewModel
     
+    @State private var searchQuery: String = ""
+    @State private var isSearching = false
     @State private var workoutTypeFilter: WorkoutTypeFilter = .all
     @State private var isStreakCalendarExpanded: Bool = false
     @State private var selectedDate: Date? = nil  // For filtering by specific date from calendar
@@ -51,6 +53,10 @@ struct HistoryView: View {
         appViewModel.workoutDays(including: healthViewModel.workoutDatesForStreak)
     }
     
+    private var normalizedQuery: String {
+        searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+    
     // Unified history (combines ExerciseLogs + HealthKit Workouts)
     var unifiedGroupedHistory: [(date: Date, items: [UnifiedHistoryItem])] {
         let calendar = Calendar.current
@@ -67,6 +73,15 @@ struct HistoryView: View {
                 }
             }
             
+            // Search: exercise name, category or note
+            if !normalizedQuery.isEmpty {
+                filteredLogs = filteredLogs.filter { log in
+                    appViewModel.getExerciseName(id: log.exerciseId).lowercased().contains(normalizedQuery)
+                        || appViewModel.categoryName(forExerciseId: log.exerciseId).lowercased().contains(normalizedQuery)
+                        || (log.note?.lowercased().contains(normalizedQuery) ?? false)
+                }
+            }
+            
             allItems.append(contentsOf: filteredLogs.map { .exerciseLog($0) })
         }
         
@@ -79,6 +94,10 @@ struct HistoryView: View {
                 healthWorkouts = healthWorkouts.filter { 
                     calendar.isDate($0.startDate, inSameDayAs: filterDate)
                 }
+            }
+            
+            if !normalizedQuery.isEmpty {
+                healthWorkouts = healthWorkouts.filter { $0.type.lowercased().contains(normalizedQuery) }
             }
             
             allItems.append(contentsOf: healthWorkouts.map { .healthWorkout($0) })
@@ -116,6 +135,21 @@ struct HistoryView: View {
             Button {
                 Haptics.tap()
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                    isSearching.toggle()
+                    if !isSearching { searchQuery = "" }
+                }
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(isSearching ? .brandColor : .primary)
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .accessibilityLabel(isSearching ? "Close search" : "Search history")
+
+            Button {
+                Haptics.tap()
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
                     isStreakCalendarExpanded.toggle()
                 }
             } label: {
@@ -146,6 +180,18 @@ struct HistoryView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 10)
                     .padding(.bottom, 6)
+
+                if isSearching {
+                    InlineSearchField(text: $searchQuery, prompt: "Search exercises, categories, notes") {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                            isSearching = false
+                            searchQuery = ""
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 6)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
 
                 Group {
                     if appViewModel.exerciseLogs.isEmpty && healthViewModel.recentWorkouts.isEmpty {
@@ -322,6 +368,7 @@ struct HistoryView: View {
                         Button {
                             withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                                 selectedDate = nil
+                                searchQuery = ""
                                 workoutTypeFilter = .all
                             }
                         } label: {

@@ -85,7 +85,7 @@ struct LoginView: View {
     // MARK: - Sections
     private var header: some View {
         VStack(spacing: 16) {
-            BrandMark(size: 80)
+            BrandMark(size: 130)
             
             VStack(spacing: 6) {
                 Text("GrindSheet")

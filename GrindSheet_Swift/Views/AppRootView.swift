@@ -6,7 +6,7 @@ enum Tab: Int {
     case compete = 1
     case spacer = 2  // Invisible spacer for center button
     case history = 3
-    case search = 4
+    case settings = 4
     
     var icon: String {
         switch self {
@@ -14,7 +14,7 @@ enum Tab: Int {
         case .compete: return "trophy"
         case .spacer: return "circle.fill" // Invisible placeholder
         case .history: return "clock.arrow.circlepath"
-        case .search: return "magnifyingglass"
+        case .settings: return "gearshape"
         }
     }
     
@@ -24,7 +24,7 @@ enum Tab: Int {
         case .compete: return "trophy.fill"
         case .spacer: return "circle.fill"
         case .history: return "clock.arrow.circlepath"
-        case .search: return "magnifyingglass"
+        case .settings: return "gearshape.fill"
         }
     }
     
@@ -34,7 +34,7 @@ enum Tab: Int {
         case .compete: return "Compete"
         case .spacer: return ""
         case .history: return "History"
-        case .search: return "Search"
+        case .settings: return "Settings"
         }
     }
 }
@@ -60,8 +60,9 @@ struct AppRootView: View {
     @State private var isKeyboardVisible = false
     @State private var loadError: String?
     
+    /// Hidden while the keyboard is up (e.g. searching History) so it never floats above it.
     private var shouldShowCenterAddButton: Bool {
-        !(selectedTab == .search && isKeyboardVisible)
+        !isKeyboardVisible
     }
     
     var body: some View {
@@ -94,13 +95,11 @@ struct AppRootView: View {
                     }
                     .tag(Tab.history)
                 
-                NavigationStack {
-                    SearchView()
-                }
+                ProfileView()
                     .tabItem {
-                        Label(Tab.search.label, systemImage: selectedTab == .search ? Tab.search.selectedIcon : Tab.search.icon)
+                        Label(Tab.settings.label, systemImage: selectedTab == .settings ? Tab.settings.selectedIcon : Tab.settings.icon)
                     }
-                    .tag(Tab.search)
+                    .tag(Tab.settings)
             }
             .tint(.brandColor)
             .onChange(of: selectedTab) { oldValue, newValue in
@@ -169,6 +168,15 @@ struct AddLogSheet: View {
         case log
         case createExercise
     }
+    
+    /// How a workout gets into the app: typed in by hand, or pasted as text and reviewed.
+    enum InputMethod {
+        case manual
+        case paste
+    }
+    @State private var inputMethod: InputMethod = .manual
+    @State private var reviewEntries: [ImportEntry] = []
+    @State private var showImportReview = false
     
     // For existing exercise logging
     @State private var selectedCategory: Category?
@@ -245,6 +253,9 @@ struct AddLogSheet: View {
             }
             .scrollContentBackground(.hidden)
             .themeBackground(currentCategoryColor)
+            .navigationDestination(isPresented: $showImportReview) {
+                ImportReviewView(entries: reviewEntries, isSheetPresented: $isPresented)
+            }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -304,12 +315,30 @@ struct AddLogSheet: View {
             noteInputSection
             submitButtonSection
         } else {
-            // Category Selection
-            categorySelectionFormSection
+            Section {
+                Picker("Input method", selection: $inputMethod) {
+                    Text("Manual").tag(InputMethod.manual)
+                    Text("Paste").tag(InputMethod.paste)
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            }
             
-            // Exercise Selection
-            if selectedCategory != nil {
-                exerciseSelectionFormSection
+            switch inputMethod {
+            case .manual:
+                // Category Selection
+                categorySelectionFormSection
+                
+                // Exercise Selection
+                if selectedCategory != nil {
+                    exerciseSelectionFormSection
+                }
+            case .paste:
+                WorkoutPasteSection { entries in
+                    reviewEntries = entries
+                    showImportReview = true
+                }
             }
         }
     }

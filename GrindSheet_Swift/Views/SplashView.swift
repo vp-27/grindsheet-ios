@@ -5,7 +5,7 @@ import SwiftUI
 struct SplashView: View {
     var body: some View {
         VStack(spacing: 20) {
-            BrandMark(size: 80)
+            BrandMark(size: 140)
             ProgressView()
                 .tint(.brandColor)
         }
@@ -16,22 +16,17 @@ struct SplashView: View {
     }
 }
 
-/// The app icon tile used on the splash and sign-in screens.
+/// The GrindSheet logo (transparent, brand orange) used on the splash and sign-in screens.
 struct BrandMark: View {
-    var size: CGFloat = 80
+    var size: CGFloat = 120
     
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
-                .fill(LinearGradient.brandGradient)
-                .frame(width: size, height: size)
-                .shadow(color: Color.brandColor.opacity(0.35), radius: size * 0.2, y: size * 0.06)
-            
-            Image(systemName: "figure.strengthtraining.traditional")
-                .font(.system(size: size * 0.45, weight: .medium))
-                .foregroundColor(.black)
-        }
-        .accessibilityHidden(true)
+        Image("BrandLogo")
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .shadow(color: Color.brandColor.opacity(0.3), radius: size * 0.12, y: size * 0.03)
+            .accessibilityHidden(true)
     }
 }
 

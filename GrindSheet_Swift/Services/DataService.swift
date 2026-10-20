@@ -65,6 +65,28 @@ class DataService {
         }
     }
     
+    /// Inserts several logs in one request, so an import either saves completely or not at all.
+    func addExerciseLogs(logs: [ExerciseLog]) async throws {
+        struct InsertLog: Encodable {
+            let user_id: UUID
+            let exercise_id: UUID
+            let weight: Double
+            let note: String?
+        }
+        guard !logs.isEmpty else { return }
+        
+        let rows = logs.map { InsertLog(user_id: $0.userId, exercise_id: $0.exerciseId, weight: $0.weight, note: $0.note) }
+        do {
+            try await client
+                .from("exercise_logs")
+                .insert(rows)
+                .execute()
+        } catch {
+            Log.data.error("Batch insert failed: \(error.localizedDescription, privacy: .public)")
+            throw error
+        }
+    }
+    
     func deleteExerciseLog(id: UUID) async throws {
         try await client
             .from("exercise_logs")

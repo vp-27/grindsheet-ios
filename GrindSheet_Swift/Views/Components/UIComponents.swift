@@ -566,3 +566,47 @@ struct WorkoutRowIsland: View {
         }
     }
 }
+
+// MARK: - Inline Search Field
+/// Glass search capsule for pages that hide the navigation bar (Home, History), where the
+/// system `.searchable` field has nowhere to live. Focuses itself when it appears.
+struct InlineSearchField: View {
+    @Binding var text: String
+    let prompt: String
+    let onClose: () -> Void
+    
+    @FocusState private var isFocused: Bool
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            
+            TextField(prompt, text: $text)
+                .focused($isFocused)
+                .submitLabel(.search)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+            
+            Button("Cancel", action: onClose)
+                .font(.subheadline)
+                .foregroundColor(.brandColor)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .glassEffect(.regular, in: .capsule)
+        .onAppear { isFocused = true }
+    }
+}

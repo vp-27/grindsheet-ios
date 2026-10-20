@@ -5,7 +5,6 @@ struct ProfileView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var appViewModel: AppViewModel
     @EnvironmentObject var healthViewModel: HealthViewModel
-    @Environment(\.dismiss) private var dismiss
     
     @State private var showLogoutConfirmation = false
     @AppStorage("preferredColorScheme") private var preferredColorScheme: String = "system"
@@ -40,12 +39,7 @@ struct ProfileView: View {
             }
             .themeBackground(.brandColor)
             .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
+            .navigationBarTitleDisplayMode(.large)
             .alert("Sign Out", isPresented: $showLogoutConfirmation) {
                 Button("Cancel", role: .cancel) { }
                 Button("Sign Out", role: .destructive) {

@@ -18,6 +18,8 @@ struct HomeView: View {
     @State private var selectedExerciseForSheet: Exercise?
     @State private var dashboardContext: DashboardContext = .strength
     @State private var selectedCardioType: String = "All"
+    @State private var searchQuery: String = ""
+    @State private var isSearching = false
     @State private var chartData: [ProgressChartDataPoint] = []
     @State private var chartPercentGain: Double?
     
@@ -57,6 +59,16 @@ struct HomeView: View {
     
     /// Exercise rows for the feed, honouring the selected category.
     private var exerciseProgressItems: [ExerciseProgressItem] {
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        // While searching, look across every category (the category chips are about browsing)
+        if isSearching && !query.isEmpty {
+            return appViewModel.progressItems.filter { item in
+                item.exercise.name.localizedCaseInsensitiveContains(query)
+                    || appViewModel.getCategoryName(id: item.exercise.categoryId).localizedCaseInsensitiveContains(query)
+            }
+        }
+        
         guard let categoryId = selectedCategoryId else { return appViewModel.progressItems }
         return appViewModel.progressItems.filter { $0.exercise.categoryId == categoryId }
     }
@@ -105,6 +117,17 @@ struct HomeView: View {
                     // Header + Chart section
                     VStack(alignment: .leading, spacing: 16) {
                         headerSection
+                        
+                        if isSearching && dashboardContext == .strength {
+                            InlineSearchField(text: $searchQuery, prompt: "Search exercises") {
+                                withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                                    isSearching = false
+                                    searchQuery = ""
+                                }
+                            }
+                            .padding(.horizontal, 4)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                        }
                         
                         // Progress Chart (always visible)
                         chartSection
@@ -212,6 +235,23 @@ struct HomeView: View {
                     .buttonStyle(.glassProminent)
                     .buttonBorderShape(.circle)
                     .tint(Color.ringMove)
+                }
+
+                if dashboardContext == .strength {
+                    Button {
+                        Haptics.tap()
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                            isSearching.toggle()
+                            if !isSearching { searchQuery = "" }
+                        }
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(isSearching ? .brandColor : .primary)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .accessibilityLabel(isSearching ? "Close search" : "Search exercises")
                 }
 
                 Button {
@@ -510,11 +550,21 @@ struct HomeView: View {
                 scrubbedFeedContent(scrubData)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             } else if exerciseProgressItems.isEmpty {
-                EmptyStateView(
-                    icon: "dumbbell.fill",
-                    title: "No Progress Data Yet",
-                    message: "Start logging your workouts to see progress!"
-                )
+                Group {
+                    if isSearching && !searchQuery.isEmpty {
+                        EmptyStateView(
+                            icon: "magnifyingglass",
+                            title: "No Matches",
+                            message: "No logged exercises match \"\(searchQuery)\""
+                        )
+                    } else {
+                        EmptyStateView(
+                            icon: "dumbbell.fill",
+                            title: "No Progress Data Yet",
+                            message: "Start logging your workouts to see progress!"
+                        )
+                    }
+                }
                 .padding(.vertical, 40)
             } else {
                 let feedItems = buildIntegratedFeed()
