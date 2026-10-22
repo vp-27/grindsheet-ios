@@ -118,17 +118,6 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         headerSection
                         
-                        if isSearching && dashboardContext == .strength {
-                            InlineSearchField(text: $searchQuery, prompt: "Search exercises") {
-                                withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
-                                    isSearching = false
-                                    searchQuery = ""
-                                }
-                            }
-                            .padding(.horizontal, 4)
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                        }
-                        
                         // Progress Chart (always visible)
                         chartSection
                     }
@@ -235,23 +224,6 @@ struct HomeView: View {
                     .buttonStyle(.glassProminent)
                     .buttonBorderShape(.circle)
                     .tint(Color.ringMove)
-                }
-
-                if dashboardContext == .strength {
-                    Button {
-                        Haptics.tap()
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
-                            isSearching.toggle()
-                            if !isSearching { searchQuery = "" }
-                        }
-                    } label: {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(isSearching ? .brandColor : .primary)
-                    }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .accessibilityLabel(isSearching ? "Close search" : "Search exercises")
                 }
 
                 Button {
@@ -371,6 +343,18 @@ struct HomeView: View {
             .padding(.bottom, 12)
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: chartScrubData != nil)
             
+            if isSearching && dashboardContext == .strength {
+                InlineSearchField(text: $searchQuery, prompt: "Search exercises") {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                        isSearching = false
+                        searchQuery = ""
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
             // Subtle separator between filter bar and feed
             Rectangle()
                 .fill(Color(UIColor.separator).opacity(0.3))
@@ -434,6 +418,8 @@ struct HomeView: View {
                     chartScrubData = nil
                     
                     if switchingToActivity {
+                        isSearching = false
+                        searchQuery = ""
                         selectedCategoryId = nil
                     } else {
                         selectedCardioType = "All"
@@ -525,7 +511,24 @@ struct HomeView: View {
                 }
             }
             
-            Spacer(minLength: 8)
+            if dashboardContext == .strength {
+                Button {
+                    Haptics.tap()
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                        isSearching.toggle()
+                        if !isSearching { searchQuery = "" }
+                    }
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(isSearching ? contextAccentColor : .primary)
+                        .frame(width: 38, height: 38)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .fixedSize()
+                .accessibilityLabel(isSearching ? "Close search" : "Search exercises")
+            }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: dashboardContext)
     }
