@@ -1,0 +1,19 @@
+# Xcode and Swift generated files
+.DS_Store
+DerivedData/
+.build/
+.swift-module-cache/
+**/xcuserdata/
+*.xcuserstate
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Private local configuration and signing artifacts
+.env
+.env.*
+!.env.example
+Secrets.xcconfig
+*.p12
+*.mobileprovision
