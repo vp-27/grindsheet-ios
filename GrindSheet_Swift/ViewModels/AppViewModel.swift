@@ -184,7 +184,7 @@ class AppViewModel: ObservableObject {
     func deleteLog(id: UUID, userId: UUID) async -> Bool {
         errorMessage = nil
         do {
-            try await dataService.deleteExerciseLog(id: id)
+            try await dataService.deleteExerciseLog(id: id, userId: userId)
         } catch {
             errorMessage = error.localizedDescription
             return false
@@ -197,7 +197,7 @@ class AppViewModel: ObservableObject {
     func updateLog(id: UUID, userId: UUID, weight: Double, note: String?) async -> Bool {
         errorMessage = nil
         do {
-            try await dataService.updateExerciseLog(id: id, weight: weight, note: note)
+            try await dataService.updateExerciseLog(id: id, userId: userId, weight: weight, note: note)
         } catch {
             errorMessage = error.localizedDescription
             return false
