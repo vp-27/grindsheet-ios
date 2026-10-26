@@ -41,4 +41,4 @@ HealthKit availability and permissions depend on the device and user settings. T
 
 The Supabase **anon** key is a client-side key, not a service-role secret. Protecting users' logs depends on correctly configured Supabase **Row Level Security** policies. Database policies have not been verified by this repository-only review.
 
-This is a personal project under active development. The test targets currently contain mostly template tests; they are not evidence of full automated feature coverage. The native application has not been built or exercised as part of this GitHub documentation pass.
+This is a personal project under active development. Automated coverage is preliminary: the unit test target includes basic weight-conversion and workout-parser checks, while the UI tests remain largely template tests. The native application has not been built or exercised as part of this GitHub documentation pass.
