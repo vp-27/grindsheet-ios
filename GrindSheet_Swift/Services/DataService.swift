@@ -87,15 +87,16 @@ class DataService {
         }
     }
     
-    func deleteExerciseLog(id: UUID) async throws {
+    func deleteExerciseLog(id: UUID, userId: UUID) async throws {
         try await client
             .from("exercise_logs")
             .delete()
             .eq("id", value: id)
+            .eq("user_id", value: userId)
             .execute()
     }
     
-    func updateExerciseLog(id: UUID, weight: Double, note: String?) async throws {
+    func updateExerciseLog(id: UUID, userId: UUID, weight: Double, note: String?) async throws {
         struct UpdateLog: Encodable {
             let weight: Double
             let note: String?
@@ -107,6 +108,7 @@ class DataService {
             .from("exercise_logs")
             .update(updateData)
             .eq("id", value: id)
+            .eq("user_id", value: userId)
             .execute()
     }
     
