@@ -4,10 +4,10 @@ struct CompeteView: View {
     var body: some View {
         NavigationStack {
             Text("Coming Soon")
-                .font(.brandTitle(size: 28))
+                .font(.title2.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .themeBackground(.brandColor)
+                .appBackground()
                 .toolbar(.hidden, for: .navigationBar)
         }
     }

@@ -27,10 +27,6 @@ struct ImportEntry: Identifiable {
     
     var isSavable: Bool { exercise != nil && weightInLbs != nil }
     
-    var needsAttention: Bool {
-        exercise == nil || weightInLbs == nil || confidence == .low || confidence == .medium || isAmbiguous
-    }
-    
     // MARK: - Building
     
     static func make(from lines: [ParsedWorkoutLine], exercises: [Exercise], defaultUnit: WeightUnit) -> [ImportEntry] {
@@ -61,25 +57,19 @@ struct ImportEntry: Identifiable {
     }
     
     // MARK: - Storage mapping
-    //
-    // PROVISIONAL: the database stores only a weight and a free-text note per log, so sets × reps
-    // are written into the note ("3×5 · felt heavy"). This is the single place that decides how
-    // imported sets/reps are persisted; if sets/reps become real columns, change it here only.
-    func storedNote(includeSetsAndReps: Bool) -> String? {
+
+    /// Sets and reps as typed, for the real `sets` / `reps` columns.
+    var storedSets: Int? { Int(setsText).flatMap { $0 > 0 ? $0 : nil } }
+    var storedReps: Int? { Int(repsText).flatMap { $0 > 0 ? $0 : nil } }
+
+    /// The user's note. A line listing several different sets ("135×10, 185×5, 205×3") can't be
+    /// expressed as one sets × reps pair, so that breakdown is kept in the note.
+    var storedNote: String? {
         var parts: [String] = []
         
-        if includeSetsAndReps {
-            let untouched = setsText == line.sets.map(String.init) ?? "" && repsText == line.reps.map(String.init) ?? ""
-            if untouched, let detail = line.setsDetail {
-                parts.append(detail)                                   // "135×10, 185×5, 205×3"
-            } else {
-                switch (Int(setsText), Int(repsText)) {
-                case let (sets?, reps?): parts.append("\(sets)×\(reps)")
-                case let (nil, reps?): parts.append("\(reps) reps")
-                case let (sets?, nil): parts.append("\(sets) sets")
-                default: break
-                }
-            }
+        let untouched = setsText == line.sets.map(String.init) ?? "" && repsText == line.reps.map(String.init) ?? ""
+        if untouched, let detail = line.setsDetail {
+            parts.append(detail)
         }
         
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)

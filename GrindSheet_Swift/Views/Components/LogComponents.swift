@@ -29,6 +29,56 @@ extension String {
     }
 }
 
+// MARK: - Sets & Reps
+/// Parsing for the optional sets/reps fields. Limits match the database check constraints.
+enum SetsReps {
+    static func sets(from text: String) -> Int? { value(text, in: 1...99) }
+    static func reps(from text: String) -> Int? { value(text, in: 1...999) }
+
+    private static func value(_ text: String, in range: ClosedRange<Int>) -> Int? {
+        guard let number = Int(text.trimmingCharacters(in: .whitespaces)), range.contains(number) else { return nil }
+        return number
+    }
+
+    static func text(_ value: Int?) -> String { value.map(String.init) ?? "" }
+}
+
+/// Optional "Sets" and "Reps" rows for a log form. Placeholders can hint the last values used.
+struct SetsRepsSection: View {
+    @Binding var sets: String
+    @Binding var reps: String
+    var setsPlaceholder = "–"
+    var repsPlaceholder = "–"
+
+    var body: some View {
+        Section {
+            field("Sets", text: $sets, placeholder: setsPlaceholder, maxDigits: 2)
+            field("Reps", text: $reps, placeholder: repsPlaceholder, maxDigits: 3)
+        } header: {
+            Text("Sets & Reps")
+        } footer: {
+            Text("Optional. Used to estimate your training load; without them it assumes 3 × 10.")
+        }
+    }
+
+    private func field(_ title: String, text: Binding<String>, placeholder: String, maxDigits: Int) -> some View {
+        HStack {
+            Text(title)
+                .foregroundColor(.secondary)
+            Spacer()
+            TextField(placeholder, text: text)
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .font(.system(.body, design: .rounded, weight: .semibold))
+                .frame(width: 70)
+                .onChange(of: text.wrappedValue) { _, newValue in
+                    let digits = String(newValue.filter(\.isNumber).prefix(maxDigits))
+                    if digits != newValue { text.wrappedValue = digits }
+                }
+        }
+    }
+}
+
 // MARK: - Log Entry Row
 /// One logged set: title + time, big weight, optional note chip.
 /// Shared by History (title = exercise name) and Exercise Detail (title = date).
@@ -42,28 +92,35 @@ struct LogEntryRow: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(title)
-                    .scaledFont(size: 15, weight: .semibold)
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(accent)
                 
                 Spacer()
                 
                 Text(log.timestamp.formattedTime())
-                    .scaledFont(size: 13)
+                    .font(.footnote)
                     .foregroundColor(.secondary)
             }
             
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(appViewModel.weightUnit.format(log.weight))
-                    .scaledFont(size: 24, weight: .bold, design: .rounded)
+                    .font(.system(.title, design: .rounded, weight: .bold))
                     .foregroundColor(.primary)
                 Text(appViewModel.weightUnit.symbol)
-                    .scaledFont(size: 13, weight: .medium)
+                    .font(.footnote.weight(.medium))
                     .foregroundColor(.secondary)
+
+                if let setsReps = log.setsRepsText {
+                    Text(setsReps)
+                        .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .padding(.leading, 8)
+                }
             }
             
             if let note = log.note, !note.isEmpty {
                 Text(note)
-                    .scaledFont(size: 14)
+                    .font(.subheadline)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 12)
@@ -83,24 +140,29 @@ struct EditLogSheet: View {
     let log: ExerciseLog
     let exerciseName: String
     let categoryColor: Color
+    /// Readable-as-text variant of `categoryColor`, for the exercise name.
+    let categoryTextColor: Color
     let unit: WeightUnit
-    /// Receives the weight in pounds (storage unit) and the note.
-    let onSave: (Double, String?) -> Void
+    /// Receives the weight in pounds (storage unit), the note, sets, reps, and whether sets/reps changed.
+    let onSave: (Double, String?, Int?, Int?, Bool) -> Void
     
     @Environment(\.dismiss) private var dismiss
     private let initialWeightText: String
     @State private var weight: String
     @State private var note: String
+    @State private var sets: String
+    @State private var reps: String
     @FocusState private var focusedField: Field?
     
     enum Field {
         case weight, note
     }
     
-    init(log: ExerciseLog, exerciseName: String, categoryColor: Color, unit: WeightUnit = .lbs, onSave: @escaping (Double, String?) -> Void) {
+    init(log: ExerciseLog, exerciseName: String, categoryColor: Color, categoryTextColor: Color, unit: WeightUnit = .lbs, onSave: @escaping (Double, String?, Int?, Int?, Bool) -> Void) {
         self.log = log
         self.exerciseName = exerciseName
         self.categoryColor = categoryColor
+        self.categoryTextColor = categoryTextColor
         self.unit = unit
         self.onSave = onSave
         // Keep decimals (52.5 must not become "52") but drop a trailing ".0"
@@ -108,6 +170,8 @@ struct EditLogSheet: View {
         initialWeightText = text
         _weight = State(initialValue: text)
         _note = State(initialValue: log.note ?? "")
+        _sets = State(initialValue: SetsReps.text(log.sets))
+        _reps = State(initialValue: SetsReps.text(log.reps))
     }
     
     private var parsedWeight: Double? { weight.parsedWeight }
@@ -120,21 +184,20 @@ struct EditLogSheet: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(exerciseName)
-                                .scaledFont(size: 17, weight: .semibold)
-                                .foregroundColor(categoryColor)
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(categoryTextColor)
                             
                             Text(log.timestamp, format: .dateTime.weekday(.wide).month(.abbreviated).day())
-                                .scaledFont(size: 13)
+                                .font(.footnote)
                                 .foregroundColor(.secondary)
                         }
                         
                         Spacer()
                         
                         Text(log.timestamp.formattedTime())
-                            .scaledFont(size: 14, weight: .medium)
+                            .font(.subheadline.weight(.medium))
                             .foregroundColor(.secondary)
                     }
-                    .listRowBackground(categoryColor.opacity(0.1))
                 }
                 
                 Section {
@@ -146,7 +209,7 @@ struct EditLogSheet: View {
                             TextField("0", text: $weight)
                                 .keyboardType(.decimalPad)
                                 .multilineTextAlignment(.trailing)
-                                .scaledFont(size: 17, weight: .semibold, design: .rounded)
+                                .font(.system(.body, design: .rounded, weight: .semibold))
                                 .focused($focusedField, equals: .weight)
                                 .frame(width: 80)
                             Text(unit.symbol)
@@ -155,6 +218,8 @@ struct EditLogSheet: View {
                     }
                 }
                 
+                SetsRepsSection(sets: $sets, reps: $reps)
+
                 Section("Note") {
                     TextField("How did it feel?", text: $note, axis: .vertical)
                         .lineLimit(3...6)
@@ -162,7 +227,7 @@ struct EditLogSheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .themeBackground(categoryColor)
+            .categoryBackground(categoryColor)
             .navigationTitle("Edit Log")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -176,7 +241,10 @@ struct EditLogSheet: View {
                         // Untouched weight keeps the exact stored value (kg round-trips are lossy)
                         let weightInLbs = weight == initialWeightText ? log.weight : unit.toLbs(typed)
                         Haptics.primary()
-                        onSave(weightInLbs, note.isEmpty ? nil : note)
+                        let newSets = SetsReps.sets(from: sets)
+                        let newReps = SetsReps.reps(from: reps)
+                        onSave(weightInLbs, note.isEmpty ? nil : note, newSets, newReps,
+                               newSets != log.sets || newReps != log.reps)
                         dismiss()
                     }
                     .disabled(parsedWeight == nil)
@@ -204,11 +272,15 @@ private struct LogActionsModifier: ViewModifier {
                     log: log,
                     exerciseName: appViewModel.getExerciseName(id: log.exerciseId),
                     categoryColor: appViewModel.categoryColor(forExerciseId: log.exerciseId),
+                    categoryTextColor: appViewModel.categoryTextColor(forExerciseId: log.exerciseId),
                     unit: appViewModel.weightUnit,
-                    onSave: { weight, note in
+                    onSave: { weight, note, sets, reps, setsRepsChanged in
                         guard let userId = authViewModel.user?.id else { return }
                         Task {
-                            let ok = await appViewModel.updateLog(id: log.id, userId: userId, weight: weight, note: note)
+                            let ok = await appViewModel.updateLog(
+                                id: log.id, userId: userId, weight: weight, note: note,
+                                sets: sets, reps: reps, updatesSetsReps: setsRepsChanged
+                            )
                             if !ok { errorMessage = appViewModel.errorMessage ?? "Your changes couldn't be saved." }
                         }
                     }

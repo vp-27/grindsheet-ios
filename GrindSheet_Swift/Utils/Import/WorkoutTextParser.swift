@@ -26,10 +26,14 @@ struct ParsedWorkoutLine: Equatable {
 ///   "Curl 30kg x 10", "Deadlift 315 lbs"   explicit units
 ///   "OHP 95 3 sets of 8"           "sets of" phrasing
 ///   "- Row 150x8 (felt heavy)"     bullets/numbering are stripped, parentheses become the note
+///   "bench for thirty", "leg press 50 for five", "bench for 30 and squat for 50"   spoken phrasing
+///                                  (see `WorkoutLanguage`)
 enum WorkoutTextParser {
     
+    /// Reads free text into one line per exercise. Spoken phrasing ("bench for thirty and leg
+    /// press fifty for five") is normalized first by `WorkoutLanguage`.
     static func parse(_ text: String) -> [ParsedWorkoutLine] {
-        text.split(whereSeparator: \.isNewline).compactMap { parseLine(String($0)) }
+        WorkoutLanguage.lines(from: text).compactMap { parseLine($0) }
     }
     
     static func parseLine(_ raw: String) -> ParsedWorkoutLine? {

@@ -21,10 +21,10 @@ class AppViewModel: ObservableObject {
         didSet {
             rebuildLogIndex()
             rebuildProgressItems()
+            logRevision += 1
             dataRevision += 1
         }
     }
-    @Published var shouldExpandHistoryCalendar = false
     /// Display unit for weights. Data is always stored in lbs; this only changes what is shown/typed.
     @Published var weightUnit: WeightUnit = WeightUnit(
         rawValue: UserDefaults.standard.string(forKey: WeightUnit.storageKey) ?? ""
@@ -46,6 +46,7 @@ class AppViewModel: ObservableObject {
     private(set) var categoryById: [UUID: Category] = [:]
     /// Logs grouped per exercise, newest first.
     private(set) var logsByExercise: [UUID: [ExerciseLog]] = [:]
+    private(set) var workoutExerciseHistory = WorkoutExerciseHistory(logsByExercise: [:])
     /// Start-of-day dates on which at least one strength log exists.
     private(set) var logDays: Set<Date> = []
     /// One summary row per exercise that has logs, most recently trained first.
@@ -54,6 +55,7 @@ class AppViewModel: ObservableObject {
     /// Bumped whenever categories, exercises or logs change. Views `onChange` this to
     /// refresh cached derived state (charts, training load) without diffing arrays.
     private(set) var dataRevision = 0
+    private(set) var logRevision = 0
     
     private let dataService = DataService.shared
     
@@ -68,6 +70,7 @@ class AppViewModel: ObservableObject {
         let calendar = Calendar.current
         logsByExercise = Dictionary(grouping: exerciseLogs, by: \.exerciseId)
             .mapValues { $0.sorted { $0.timestamp > $1.timestamp } }
+        workoutExerciseHistory = WorkoutExerciseHistory(logsByExercise: logsByExercise)
         logDays = Set(exerciseLogs.map { calendar.startOfDay(for: $0.timestamp) })
     }
     
@@ -77,6 +80,7 @@ class AppViewModel: ObservableObject {
         for exercise in exercises {
             guard let logs = logsByExercise[exercise.id], let lastLog = logs.first,
                   let progress = calculateProgress(for: exercise.id) else { continue }
+            let sessions = heaviestPerSession(logs)
             
             let isPR = progress.currentWeight == progress.personalRecord &&
                        progress.previousWeight != nil &&
@@ -88,7 +92,7 @@ class AppViewModel: ObservableObject {
                 percentGain: progress.percentGainFromPrevious,
                 isPR: isPR,
                 lastLogTimestamp: lastLog.timestamp,
-                miniChartData: logs.prefix(5).reversed().map { $0.weight }
+                miniChartData: sessions.prefix(5).reversed().map { $0 }
             ))
         }
         
@@ -102,7 +106,6 @@ class AppViewModel: ObservableObject {
         exercises = []
         exerciseLogs = []
         errorMessage = nil
-        shouldExpandHistoryCalendar = false
     }
     
     // MARK: - Networking
@@ -139,7 +142,7 @@ class AppViewModel: ObservableObject {
     }
     
     @discardableResult
-    func addLog(userId: UUID, exerciseId: UUID, weight: Double, note: String?, weightUnit: String?) async -> Bool {
+    func addLog(userId: UUID, exerciseId: UUID, weight: Double, note: String?, weightUnit: String?, sets: Int? = nil, reps: Int? = nil) async -> Bool {
         errorMessage = nil
         let log = ExerciseLog(
             id: UUID(), // Placeholder, not used in insert
@@ -148,7 +151,9 @@ class AppViewModel: ObservableObject {
             weight: weight,
             timestamp: Date(),
             note: note,
-            weightUnit: weightUnit
+            weightUnit: weightUnit,
+            sets: sets,
+            reps: reps
         )
         
         do {
@@ -164,11 +169,11 @@ class AppViewModel: ObservableObject {
     
     /// Saves several logs at once (used by import). All-or-nothing; weights are in pounds.
     @discardableResult
-    func addLogs(userId: UUID, items: [(exerciseId: UUID, weightInLbs: Double, note: String?)]) async -> Bool {
+    func addLogs(userId: UUID, items: [(exerciseId: UUID, weightInLbs: Double, note: String?, sets: Int?, reps: Int?)]) async -> Bool {
         errorMessage = nil
         let logs = items.map {
             ExerciseLog(id: UUID(), userId: userId, exerciseId: $0.exerciseId, weight: $0.weightInLbs,
-                        timestamp: Date(), note: $0.note, weightUnit: "lbs")
+                        timestamp: Date(), note: $0.note, weightUnit: "lbs", sets: $0.sets, reps: $0.reps)
         }
         do {
             try await dataService.addExerciseLogs(logs: logs)
@@ -194,10 +199,10 @@ class AppViewModel: ObservableObject {
     }
     
     @discardableResult
-    func updateLog(id: UUID, userId: UUID, weight: Double, note: String?) async -> Bool {
+    func updateLog(id: UUID, userId: UUID, weight: Double, note: String?, sets: Int?, reps: Int?, updatesSetsReps: Bool) async -> Bool {
         errorMessage = nil
         do {
-            try await dataService.updateExerciseLog(id: id, weight: weight, note: note)
+            try await dataService.updateExerciseLog(id: id, weight: weight, note: note, sets: sets, reps: reps, updatesSetsReps: updatesSetsReps)
         } catch {
             errorMessage = error.localizedDescription
             return false
@@ -206,16 +211,18 @@ class AppViewModel: ObservableObject {
         return true
     }
     
-    @discardableResult
-    func addExercise(name: String, categoryId: UUID, description: String?) async -> Bool {
+    func addExercise(name: String, categoryId: UUID, description: String?) async -> Exercise? {
         errorMessage = nil
         do {
-            try await dataService.addExercise(name: name, categoryId: categoryId, description: description)
+            let exercise = try await dataService.addExercise(name: name, categoryId: categoryId, description: description)
+            if !exercises.contains(where: { $0.id == exercise.id }) {
+                exercises = (exercises + [exercise]).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            }
+            return exercise
         } catch {
             errorMessage = error.localizedDescription
-            return false
+            return nil
         }
-        return await fetchData() // Refresh exercises
     }
     
     // MARK: - Lookups
@@ -243,14 +250,26 @@ class AppViewModel: ObservableObject {
         return Color.categoryColor(named: category.name)
     }
     
+    /// Readable-as-text variant (names, labels). Adapts to light/dark.
+    func categoryTextColor(forCategoryId categoryId: UUID?) -> Color {
+        guard let categoryId, let category = categoryById[categoryId] else { return .primary }
+        return Color.categoryPalette(named: category.name).text
+    }
+    
+    /// Fill behind white button labels.
+    func categorySolidColor(forCategoryId categoryId: UUID?) -> Color {
+        guard let categoryId, let category = categoryById[categoryId] else { return .brandColor }
+        return Color.categoryPalette(named: category.name).solid
+    }
+    
+    func categoryTextColor(forExerciseId exerciseId: UUID) -> Color {
+        guard let exercise = exerciseById[exerciseId] else { return .primary }
+        return categoryTextColor(forCategoryId: exercise.categoryId)
+    }
+    
     func categoryColor(forExerciseId exerciseId: UUID) -> Color {
         guard let exercise = exerciseById[exerciseId] else { return .primary }
         return categoryColor(forCategoryId: exercise.categoryId)
-    }
-    
-    /// Colours keyed by category name, for multi-series charts.
-    var categoryColorsByName: [String: Color] {
-        Dictionary(categories.map { ($0.name, Color.categoryColor(named: $0.name)) }, uniquingKeysWith: { first, _ in first })
     }
     
     // MARK: - Streaks
@@ -288,6 +307,26 @@ class AppViewModel: ObservableObject {
         case twoWeeks = "2W"
         case oneMonth = "1M"
         case all = "ALL"
+
+        func cutoff(relativeTo now: Date, calendar: Calendar = .current) -> Date {
+            switch self {
+            case .twoWeeks:
+                calendar.date(byAdding: .day, value: -14, to: now) ?? now
+            case .oneMonth:
+                calendar.date(byAdding: .month, value: -1, to: now) ?? now
+            case .all:
+                .distantPast
+            }
+        }
+
+        /// Keep the current range if it contains a log. Otherwise try the next wider range.
+        func widened(toInclude latestLog: Date?, now: Date = .now, calendar: Calendar = .current) -> Self {
+            guard let latestLog, latestLog < cutoff(relativeTo: now, calendar: calendar) else { return self }
+            if self == .twoWeeks && latestLog >= Self.oneMonth.cutoff(relativeTo: now, calendar: calendar) {
+                return .oneMonth
+            }
+            return .all
+        }
     }
     
     /// Percentage change from `baseline` to `current`. A zero baseline (bodyweight movement
@@ -301,272 +340,114 @@ class AppViewModel: ObservableObject {
         return 0
     }
     
+    /// The heaviest weight of each training day, newest day first. A session is one day, so a
+    /// warm-up logged before the working set never counts as "the last time you did it".
+    private func heaviestPerSession(_ logsNewestFirst: [ExerciseLog]) -> [Double] {
+        let calendar = Calendar.current
+        var sessions: [Double] = []
+        var currentDay: Date?
+        for log in logsNewestFirst {
+            let day = calendar.startOfDay(for: log.timestamp)
+            if day == currentDay {
+                sessions[sessions.count - 1] = max(sessions[sessions.count - 1], log.weight)
+            } else {
+                sessions.append(log.weight)
+                currentDay = day
+            }
+        }
+        return sessions
+    }
+    
+    /// Your last session against the one before it, using each session's heaviest weight.
     func calculateProgress(for exerciseId: UUID) -> Progress? {
         guard let exercise = exerciseById[exerciseId] else { return nil }
         
         let logs = logsByExercise[exerciseId] ?? []   // newest first
         
-        guard let mostRecentLog = logs.first else {
+        guard !logs.isEmpty else {
             return Progress(
                 exercise: exercise,
                 currentWeight: 0,
                 previousWeight: nil,
-                startingWeight: nil,
                 personalRecord: 0,
-                percentGainFromPrevious: nil,
-                percentGainFromStart: nil,
-                weightUnit: "lbs"
+                percentGainFromPrevious: nil
             )
         }
         
-        let currentWeight = mostRecentLog.weight
-        let previousWeight = logs.count > 1 ? logs[1].weight : nil
-        let startingWeight = logs.last?.weight
-        let personalRecord = logs.map { $0.weight }.max() ?? 0
+        let sessions = heaviestPerSession(logs)
+        let currentWeight = sessions[0]
+        let previousWeight = sessions.count > 1 ? sessions[1] : nil
+        let personalRecord = sessions.max() ?? 0
         
         return Progress(
             exercise: exercise,
             currentWeight: currentWeight,
             previousWeight: previousWeight,
-            startingWeight: startingWeight,
             personalRecord: personalRecord,
-            percentGainFromPrevious: previousWeight.map { Self.percentGain(from: $0, to: currentWeight) },
-            percentGainFromStart: startingWeight.map { Self.percentGain(from: $0, to: currentWeight) },
-            weightUnit: "lbs"
+            percentGainFromPrevious: previousWeight.map { Self.percentGain(from: $0, to: currentWeight) }
         )
     }
     
-    func getCategoryProgressChartData(categoryId: UUID, timeframe: Timeframe) -> [ProgressChartDataPoint] {
-        let categoryExercises = exercises.filter { $0.categoryId == categoryId }
-        if categoryExercises.isEmpty { return [] }
-        
-        let allLogs = exerciseLogs
-            .filter { log in categoryExercises.contains(where: { $0.id == log.exerciseId }) }
-            .sorted { $0.timestamp < $1.timestamp }
-        
-        if allLogs.isEmpty { return [] }
-        
-        let cutoffDate = getCutoffDate(for: timeframe)
-        let filteredLogs = timeframe == .all ? allLogs : allLogs.filter { $0.timestamp >= cutoffDate }
-        
-        // Get exercise names for all exercises in category
-        let exerciseNames = categoryExercises.map { $0.name }
-        
-        // Group by date (ignoring time) - track max weight per exercise per date
-        var logsByDate: [Date: [String: Double]] = [:]
-        // Track which exercises were actually logged on each date (not forward-filled)
-        var activeExercisesByDate: [Date: Set<String>] = [:]
-        
-        for log in filteredLogs {
-            let date = Calendar.current.startOfDay(for: log.timestamp)
-            let exerciseName = getExerciseName(id: log.exerciseId)
-            
-            if logsByDate[date] == nil {
-                logsByDate[date] = [:]
-                activeExercisesByDate[date] = []
-            }
-            
-            // Track max weight for this exercise on this date
-            let currentMax = logsByDate[date]?[exerciseName] ?? 0
-            logsByDate[date]?[exerciseName] = max(currentMax, log.weight)
-            
-            // Mark this exercise as actually logged on this date
-            activeExercisesByDate[date]?.insert(exerciseName)
-        }
-        
-        // If timeframe has a cutoff and there's data before it, backfill from last log before cutoff
-        if timeframe != .all {
-            for exercise in categoryExercises {
-                let exerciseName = exercise.name
-                let exerciseLogs = allLogs.filter { $0.exerciseId == exercise.id }
-                
-                // Find last log before cutoff
-                if let lastBeforeCutoff = exerciseLogs.last(where: { $0.timestamp < cutoffDate }) {
-                    let syntheticDate = Calendar.current.startOfDay(for: cutoffDate)
-                    if logsByDate[syntheticDate] == nil {
-                        logsByDate[syntheticDate] = [:]
-                        activeExercisesByDate[syntheticDate] = []
-                    }
-                    // Only add if no value exists for this exercise on this date
-                    if logsByDate[syntheticDate]?[exerciseName] == nil {
-                        logsByDate[syntheticDate]?[exerciseName] = lastBeforeCutoff.weight
-                        // Note: NOT adding to activeExercisesByDate since this is backfilled
-                    }
-                }
-            }
-        }
-        
-        // Convert to sorted array
-        let sortedDates = logsByDate.keys.sorted()
-        
-        // Forward fill: for each date, carry forward missing exercise values from previous date
-        for i in sortedDates.indices.dropFirst() {
-            let currentDate = sortedDates[i]
-            let previousDate = sortedDates[i - 1]
-            
-            for exerciseName in exerciseNames {
-                // If current date has no value but previous date has a value, forward fill
-                if logsByDate[currentDate]?[exerciseName] == nil,
-                   let previousValue = logsByDate[previousDate]?[exerciseName] {
-                    if logsByDate[currentDate] == nil {
-                        logsByDate[currentDate] = [:]
-                    }
-                    logsByDate[currentDate]?[exerciseName] = previousValue
-                    // Note: NOT adding to activeExercisesByDate since this is forward-filled
-                }
-            }
-        }
-        
-        let unit = weightUnit
-        return sortedDates.map { date in
-            ProgressChartDataPoint(
-                date: date,
-                weight: nil,
-                percentGain: nil,
-                categoryValues: logsByDate[date]?.mapValues(unit.fromLbs),   // weights shown in the chosen unit
-                activeSeriesOnDate: activeExercisesByDate[date]
-            )
-        }
-    }
-    
-    func getOverallProgressChartData(timeframe: Timeframe) -> [ProgressChartDataPoint] {
-        if exerciseLogs.isEmpty { return [] }
-        
-        let cutoffDate = getCutoffDate(for: timeframe)
-        let sortedLogs = exerciseLogs.sorted { $0.timestamp < $1.timestamp }
-        
-        // 1. Establish starting weights for each exercise (first log EVER for consistent baseline)
-        var exerciseStartWeights: [UUID: Double] = [:]
-        for log in sortedLogs {
-            if exerciseStartWeights[log.exerciseId] == nil {
-                exerciseStartWeights[log.exerciseId] = log.weight
-            }
-        }
-        
-        // 2. Group logs by date and calculate per-exercise percentage gains per category
-        var logsByDate: [Date: [String: [UUID: Double]]] = [:] // Date -> [CategoryName: [ExerciseID: PercentGain]]
-        
-        for log in sortedLogs {
-            guard let exercise = exerciseById[log.exerciseId],
-                  let category = categoryById[exercise.categoryId] else { continue }
-            
-            let date = Calendar.current.startOfDay(for: log.timestamp)
-            let categoryName = category.name
-            
-            // Calculate percentage gain from start weight
-            guard let startWeight = exerciseStartWeights[log.exerciseId] else { continue }
-            let percentGain = Self.percentGain(from: startWeight, to: log.weight)
-            
-            if logsByDate[date] == nil {
-                logsByDate[date] = [:]
-            }
-            if logsByDate[date]?[categoryName] == nil {
-                logsByDate[date]?[categoryName] = [:]
-            }
-            
-            // Track the percentage gain per exercise (take latest/max per day)
-            if let existing = logsByDate[date]?[categoryName]?[log.exerciseId] {
-                logsByDate[date]?[categoryName]?[log.exerciseId] = max(existing, percentGain)
-            } else {
-                logsByDate[date]?[categoryName]?[log.exerciseId] = percentGain
-            }
-        }
-        
-        // 3. Convert to result: average percentage gains per category
-        let sortedDates = logsByDate.keys.sorted()
-        var result: [ProgressChartDataPoint] = []
-        
-        // Track last known values for forward fill
-        var lastCategoryValues: [String: Double] = [:]
-        
-        for date in sortedDates {
-            guard let dayData = logsByDate[date] else { continue }
-            var categoryGains: [String: Double] = [:]
-            
-            for category in categories {
-                let categoryName = category.name
-                if let exerciseGains = dayData[categoryName] {
-                    // Average all exercise percentage gains for this category on this day
-                    let gains = Array(exerciseGains.values)
-                    if !gains.isEmpty {
-                        let avgGain = gains.reduce(0, +) / Double(gains.count)
-                        categoryGains[categoryName] = round(avgGain * 100) / 100 // Round to 2 decimal places
-                        lastCategoryValues[categoryName] = categoryGains[categoryName]
-                    }
-                }
-                
-                // Forward fill: if no data for this category today but had previous value, carry it forward
-                if categoryGains[categoryName] == nil, let lastValue = lastCategoryValues[categoryName] {
-                    categoryGains[categoryName] = lastValue
-                }
-            }
-            
-            if !categoryGains.isEmpty {
-                result.append(ProgressChartDataPoint(
-                    date: date,
-                    weight: nil,
-                    percentGain: nil,
-                    categoryValues: categoryGains
-                ))
-            }
-        }
-        
-        // 4. Filter by timeframe if needed
-        if timeframe != .all {
-            result = result.filter { $0.date >= cutoffDate }
-            
-            // Re-baseline: subtract first point's values to show relative gains from window start
-            if let firstPoint = result.first, let firstValues = firstPoint.categoryValues {
-                result = result.map { point in
-                    guard let values = point.categoryValues else { return point }
-                    var adjustedValues: [String: Double] = [:]
-                    for (category, value) in values {
-                        let baseline = firstValues[category] ?? 0
-                        adjustedValues[category] = value - baseline
-                    }
-                    return ProgressChartDataPoint(
-                        date: point.date,
-                        weight: nil,
-                        percentGain: nil,
-                        categoryValues: adjustedValues
-                    )
-                }
-            }
-        }
-        
-        return result
-    }
-    
+    /// The heaviest logged weight on each day with an observation, in ascending date order.
     func getExerciseProgressChartData(exerciseId: UUID, timeframe: Timeframe) -> [ProgressChartDataPoint] {
-        let logs = exerciseLogs
-            .filter { $0.exerciseId == exerciseId }
-            .sorted { $0.timestamp < $1.timestamp }
-        
-        if logs.isEmpty { return [] }
-        
-        let cutoffDate = getCutoffDate(for: timeframe)
-        let filteredLogs = timeframe == .all ? logs : logs.filter { $0.timestamp >= cutoffDate }
-        
-        // Group by date, take max weight
-        var logsByDate: [Date: Double] = [:]
-        
-        for log in filteredLogs {
-            let date = Calendar.current.startOfDay(for: log.timestamp)
-            let currentMax = logsByDate[date] ?? 0
-            logsByDate[date] = max(currentMax, log.weight)
+        guard let logs = logsByExercise[exerciseId] else { return [] }
+        let cutoff = timeframe.cutoff(relativeTo: .now)
+        let calendar = Calendar.current
+        var heaviestByDay: [Date: Double] = [:]
+
+        for log in logs {
+            if timeframe != .all && log.timestamp < cutoff { break }
+            let day = calendar.startOfDay(for: log.timestamp)
+            heaviestByDay[day] = max(heaviestByDay[day] ?? log.weight, log.weight)
         }
-        
-        let sortedDates = logsByDate.keys.sorted()
-        
-        let unit = weightUnit
-        return sortedDates.map { date in
-            ProgressChartDataPoint(
-                date: date,
-                weight: logsByDate[date].map(unit.fromLbs),
-                percentGain: nil,
-                categoryValues: nil
-            )
+
+        return heaviestByDay.map { date, weight in
+            ProgressChartDataPoint(date: date, weight: weightUnit.fromLbs(weight))
         }
+        .sorted { $0.date < $1.date }
+    }
+
+    /// The trend for the chosen range, widened to the next range(s) when there are too few points to
+    /// draw a trend. Never narrows, so a range with enough data is left alone. Pass `adapt: false`
+    /// once the user has picked a range themselves.
+    func adaptiveStrengthTrend(categoryId: UUID?, timeframe: Timeframe, adapt: Bool) -> (timeframe: Timeframe, trend: StrengthTrend) {
+        var chosen = timeframe
+        var trend = strengthTrend(categoryId: categoryId, timeframe: chosen)
+        guard adapt, trend.points.count < Self.minimumTrendPoints else { return (chosen, trend) }
+        
+        let order = Timeframe.allCases
+        if let index = order.firstIndex(of: timeframe) {
+            for wider in order[(index + 1)...] {
+                let candidate = strengthTrend(categoryId: categoryId, timeframe: wider)
+                if candidate.points.count >= Self.minimumTrendPoints {
+                    chosen = wider
+                    trend = candidate
+                    break
+                }
+            }
+        }
+        return (chosen, trend)
+    }
+    
+    /// Points needed before a line says anything about direction.
+    static let minimumTrendPoints = 3
+    
+    /// Strength progress across all lifts, or one category's lifts, over the timeframe.
+    func strengthTrend(categoryId: UUID?, timeframe: Timeframe) -> StrengthTrend {
+        let calendar = Calendar.current
+        let lifts: [StrengthTrend.LiftHistory] = exercises
+            .filter { categoryId == nil || $0.categoryId == categoryId }
+            .compactMap { exercise in
+                guard let logs = logsByExercise[exercise.id], !logs.isEmpty else { return nil }
+                var heaviestByDay: [Date: Double] = [:]
+                for log in logs {
+                    let day = calendar.startOfDay(for: log.timestamp)
+                    heaviestByDay[day] = max(heaviestByDay[day] ?? 0, log.weight)
+                }
+                return StrengthTrend.LiftHistory(id: exercise.id, name: exercise.name, sessions: heaviestByDay.map { (day: $0.key, weight: $0.value) })
+            }
+        let windowStart: Date? = timeframe == .all ? nil : timeframe.cutoff(relativeTo: .now)
+        return StrengthTrend.compute(lifts: lifts, windowStart: windowStart)
     }
     
     struct PersonalRecord: Identifiable {
@@ -590,18 +471,5 @@ class AppViewModel: ObservableObject {
         }
         
         return prs.sorted { $0.weight > $1.weight } // Sort by weight for now, or maybe date?
-    }
-    
-    // Helper for cutoff date
-    func getCutoffDate(for timeframe: Timeframe) -> Date {
-        let now = Date()
-        switch timeframe {
-        case .twoWeeks:
-            return Calendar.current.date(byAdding: .day, value: -14, to: now) ?? now
-        case .oneMonth:
-            return Calendar.current.date(byAdding: .month, value: -1, to: now) ?? now
-        case .all:
-            return Date.distantPast
-        }
     }
 }

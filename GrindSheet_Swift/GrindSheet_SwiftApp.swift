@@ -14,10 +14,6 @@ struct GrindSheet_SwiftApp: App {
     @StateObject private var healthViewModel = HealthViewModel()
     @AppStorage("preferredColorScheme") private var preferredColorScheme: String = "system"
     
-    init() {
-        Appearance.configure()
-    }
-    
     var colorScheme: ColorScheme? {
         switch preferredColorScheme {
         case "light":

@@ -433,8 +433,7 @@
 				DEVELOPMENT_TEAM = YUCHDQG4UM;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "GrindSheet needs access to your health data to display your activity, workouts, heart rate, sleep, and other fitness metrics on your dashboard.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "rindSheet would like to save your strength training workouts to Apple Health so they appear in the Health app and count towards your activity goals.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "GrindSheet reads your Apple Health workouts to show them in History and count them toward your streak.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -469,8 +468,7 @@
 				DEVELOPMENT_TEAM = YUCHDQG4UM;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "GrindSheet needs access to your health data to display your activity, workouts, heart rate, sleep, and other fitness metrics on your dashboard.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "rindSheet would like to save your strength training workouts to Apple Health so they appear in the Health app and count towards your activity goals.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "GrindSheet reads your Apple Health workouts to show them in History and count them toward your streak.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

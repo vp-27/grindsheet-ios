@@ -5,31 +5,39 @@ struct Progress: Identifiable, Codable {
     let exercise: Exercise
     let currentWeight: Double
     let previousWeight: Double?
-    let startingWeight: Double?
     let personalRecord: Double
     let percentGainFromPrevious: Double?
-    let percentGainFromStart: Double?
-    let weightUnit: String
 }
 
-struct ProgressChartDataPoint: Identifiable {
-    /// Stable identity: every chart builder emits at most one point per day, so the date
-    /// is a safe id. A random UUID here changed on every recomputation, which broke
-    /// selection comparison during scrubbing (and made haptics fire on every drag event).
+struct ProgressChartDataPoint: Identifiable, Equatable {
     var id: Date { date }
     let date: Date
-    let weight: Double?
-    let percentGain: Double?
-    // For multi-line charts (categories)
-    let categoryValues: [String: Double]?
-    // Track which series were actually logged on this date (vs forward-filled)
-    let activeSeriesOnDate: Set<String>?
-    
-    init(date: Date, weight: Double?, percentGain: Double?, categoryValues: [String: Double]?, activeSeriesOnDate: Set<String>? = nil) {
-        self.date = date
-        self.weight = weight
-        self.percentGain = percentGain
-        self.categoryValues = categoryValues
-        self.activeSeriesOnDate = activeSeriesOnDate
+    let weight: Double
+
+    /// Chart points are ordered by day. Find the two neighbours without scanning the full range.
+    static func closest(to date: Date?, in points: [Self]) -> Self? {
+        guard let date, !points.isEmpty else { return nil }
+        var low = 0
+        var high = points.count
+        while low < high {
+            let middle = low + (high - low) / 2
+            if points[middle].date < date {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+
+        if low == 0 { return points.first }
+        if low == points.count { return points.last }
+        let previous = points[low - 1]
+        let next = points[low]
+        return date.timeIntervalSince(previous.date) <= next.date.timeIntervalSince(date) ? previous : next
+    }
+
+    static func change(in points: [Self], through selection: Self?) -> Double? {
+        guard points.count >= 2, let first = points.first, first.weight > 0,
+              let end = selection ?? points.last else { return nil }
+        return (end.weight - first.weight) / first.weight * 100
     }
 }

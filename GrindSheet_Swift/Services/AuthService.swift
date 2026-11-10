@@ -42,8 +42,4 @@ class AuthService: ObservableObject {
     func signOut() async throws {
         try await client.auth.signOut()
     }
-    
-    func getCurrentSession() async throws -> Session? {
-        return try await client.auth.session
-    }
 }

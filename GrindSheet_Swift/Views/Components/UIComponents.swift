@@ -1,14 +1,5 @@
 import SwiftUI
 
-// MARK: - Preference Key for Scroll Offset
-private struct ScrollOffsetPreferenceKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
-
-
 // MARK: - Mini Progress Chart
 struct MiniProgressChart: View {
     let data: [Double]
@@ -69,21 +60,16 @@ struct StreakBadge: View {
     let hasLoggedToday: Bool
     
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 6) {
             Image(systemName: "flame.fill")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(
-                    streak > 0 && hasLoggedToday ?
-                    LinearGradient(colors: [.orange, .red], startPoint: .bottom, endPoint: .top) :
-                    LinearGradient(colors: [.gray, .gray], startPoint: .bottom, endPoint: .top)
-                )
-                .shadow(color: streak > 0 && hasLoggedToday ? .orange.opacity(0.5) : .clear, radius: 3)
-            
-            Text("\(streak)")
-                .scaledFont(size: 15, weight: .bold, design: .rounded)
-                .foregroundColor(streak > 0 && hasLoggedToday ? .orange : .secondary)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(hasLoggedToday ? Color.brandColor : Color.secondary)
+
+            Text(streak.formatted())
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .contentTransition(.numericText())
+                .foregroundStyle(.primary)
         }
-        .padding(.horizontal, 4)
     }
 }
 
@@ -92,124 +78,72 @@ struct StreakBadge: View {
 /// A horizontally scrollable segmented picker that mimics iOS 26 native style
 /// but supports individual colors per segment and more items than a standard segmented control
 struct ScrollableSegmentPicker<T: Hashable>: View {
-    let items: [SegmentItem<T>]
+    let items: [SegmentItem]
     @Binding var selection: T?
     var showAllOption: Bool = false
     var allOptionTitle: String = "All"
     var showBackground: Bool = true  // Set to false when used inside Forms
     
-    @Environment(\.colorScheme) var colorScheme
-    @State private var contentSize: CGSize = .zero
-    @State private var scrollViewSize: CGSize = .zero
-    @State private var scrollOffset: CGFloat = 0
     
-    struct SegmentItem<T: Hashable>: Identifiable {
+    struct SegmentItem: Identifiable {
         let id: T
         let title: String
+        /// Fill/tint when selected.
         let color: Color
+        /// Label colour when not selected (readable on the page); defaults to `color`.
+        let textColor: Color
         
-        init(id: T, title: String, color: Color = .primary) {
+        init(id: T, title: String, color: Color = .primary, textColor: Color? = nil) {
             self.id = id
             self.title = title
             self.color = color
+            self.textColor = textColor ?? color
         }
-    }
-    
-    private var selectedColor: Color {
-        if selection == nil {
-            return colorScheme == .dark ? .white : .black
-        }
-        return items.first { $0.id == selection }?.color ?? .primary
-    }
-    
-    // Check if content is scrollable and if we're not at the end
-    private var showRightFade: Bool {
-        let maxOffset = contentSize.width - scrollViewSize.width
-        return contentSize.width > scrollViewSize.width && scrollOffset < maxOffset - 10
-    }
-    
-    // Check if we're not at the start
-    private var showLeftFade: Bool {
-        return scrollOffset > 10
     }
     
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                GlassEffectContainer(spacing: 6) {
-                HStack(spacing: 6) {
-                    // "All" option if enabled
+            ScrollView(.horizontal) {
+                HStack(spacing: 4) {
                     if showAllOption {
                         segmentButton(
                             id: nil,
                             title: allOptionTitle,
-                            color: colorScheme == .dark ? .white : .black,
+                            color: .primary,
+                            textColor: .primary,
                             isSelected: selection == nil
                         )
                         .id("all")
                     }
-                    
-                    // Individual segments
+
                     ForEach(items) { item in
                         segmentButton(
                             id: item.id,
                             title: item.title,
                             color: item.color,
+                            textColor: item.textColor,
                             isSelected: selection == item.id
                         )
                         .id(item.id)
                     }
                 }
-                }
-                .padding(.horizontal, showBackground ? 5 : 0)
-                .padding(.vertical, showBackground ? 5 : 0)
-                .background(
-                    GeometryReader { geo in
-                        Group {
-                            if showBackground {
-                                Capsule()
-                                    .fill(Color.cardSurface)
-                            } else {
-                                Color.clear
-                            }
-                        }
-                        .onAppear {
-                            contentSize = geo.size
-                        }
-                        .onChange(of: geo.size) { _, newSize in
-                            contentSize = newSize
-                        }
-                        .preference(key: ScrollOffsetPreferenceKey.self, value: geo.frame(in: .named("scrollView")).minX)
-                    }
-                )
+                .padding(showBackground ? 4 : 0)
+                .background(showBackground ? Color.cardSurface : Color.clear, in: Capsule())
             }
-            .coordinateSpace(name: "scrollView")
-            .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
-                scrollOffset = -value
-            }
-            .background(
-                GeometryReader { geo in
-                    Color.clear.onAppear {
-                        scrollViewSize = geo.size
-                    }
-                    .onChange(of: geo.size) { _, newSize in
-                        scrollViewSize = newSize
-                    }
-                }
-            )
-            .onChange(of: selection) { _, newValue in
-                withAnimation(.smooth(duration: 0.4, extraBounce: 0.08)) {
-                    if let newValue = newValue {
+            .scrollIndicators(.hidden)
+            .onChange(of: selection, initial: true) { oldValue, newValue in
+                withAnimation(oldValue == newValue ? nil : .smooth) {
+                    if let newValue {
                         proxy.scrollTo(newValue, anchor: .center)
                     } else if showAllOption {
-                        proxy.scrollTo("all", anchor: .center)
+                        proxy.scrollTo("all", anchor: .leading)
                     }
                 }
             }
         }
     }
-    
-    private func segmentButton(id: T?, title: String, color: Color, isSelected: Bool) -> some View {
+
+    private func segmentButton(id: T?, title: String, color: Color, textColor: Color, isSelected: Bool) -> some View {
         Button {
             // One crisp tick when the choice actually changes (re-tapping the active chip is silent)
             if !isSelected { Haptics.selection() }
@@ -219,27 +153,20 @@ struct ScrollableSegmentPicker<T: Hashable>: View {
             }
         } label: {
             Text(title)
-                .scaledFont(size: 13, weight: isSelected ? .semibold : .medium, design: .rounded)
-                .foregroundColor(isSelected ? selectedTextColor(for: color) : color.opacity(0.9))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 9)
+                .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                .foregroundStyle(isSelected ? Color.primary : textColor)
+                .fixedSize()
+                .padding(.horizontal, 12)
+                .frame(minHeight: 38)
+                .background {
+                    if isSelected {
+                        Capsule().fill(id == nil ? Color.primary.opacity(0.12) : color.opacity(0.22))
+                    }
+                }
                 .contentShape(Capsule())
-                // Liquid Glass chip: the selected one is tinted with its category colour
-                .glassEffect(
-                    isSelected ? .regular.tint(color).interactive() : .regular.interactive(),
-                    in: .capsule
-                )
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-    
-    private func selectedTextColor(for color: Color) -> Color {
-        // For light colors, use dark text; for dark colors, use white
-        if color == .primary || color == .white {
-            return colorScheme == .dark ? .black : .white
-        }
-        return .white
     }
 }
 
@@ -258,18 +185,18 @@ struct EmptyStateView: View {
                 .foregroundColor(.secondary.opacity(0.5))
             
             Text(title)
-                .scaledFont(size: 18, weight: .semibold)
+                .font(.body.weight(.semibold))
                 .foregroundColor(.primary)
             
             Text(message)
-                .scaledFont(size: 14)
+                .font(.subheadline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
             
             if let action = action, let actionTitle = actionTitle {
                 Button(action: action) {
                     Text(actionTitle)
-                        .scaledFont(size: 14, weight: .semibold)
+                        .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 8)
                 }
                 .buttonStyle(.glassProminent)
@@ -298,34 +225,6 @@ struct TimeframePicker: View {
 }
 
 
-// MARK: - Search Bar
-struct SearchBar: View {
-    @Binding var text: String
-    var placeholder: String = "Search..."
-    
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 16))
-                .foregroundColor(.secondary)
-            
-            TextField(placeholder, text: $text)
-                .scaledFont(size: 16)
-            
-            if !text.isEmpty {
-                Button(action: { text = "" }) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 16))
-                        .foregroundColor(.secondary)
-                }
-            }
-        }
-        .padding(12)
-        .background(Color(UIColor.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-}
-
 // MARK: - Scale Button Style (iOS 26)
 struct ScaleButtonStyle: ButtonStyle {
     var scale: CGFloat = 0.95
@@ -342,32 +241,15 @@ struct ScaleButtonStyle: ButtonStyle {
 struct ExerciseCardIsland: View {
     let exerciseName: String
     let weight: Double
+    /// Fill identity (mini chart, selection tint).
     let categoryColor: Color
+    /// Readable-as-text variant for the name.
+    let categoryTextColor: Color
     let percentGain: Double?
     let isPR: Bool
-    let timestamp: Date?
     let miniChartData: [Double]?
     
-    @Environment(\.colorScheme) var colorScheme
     @EnvironmentObject private var appViewModel: AppViewModel
-    
-    init(
-        exerciseName: String,
-        weight: Double,
-        categoryColor: Color,
-        percentGain: Double? = nil,
-        isPR: Bool = false,
-        timestamp: Date? = nil,
-        miniChartData: [Double]? = nil
-    ) {
-        self.exerciseName = exerciseName
-        self.weight = weight
-        self.categoryColor = categoryColor
-        self.percentGain = percentGain
-        self.isPR = isPR
-        self.timestamp = timestamp
-        self.miniChartData = miniChartData
-    }
     
     var body: some View {
         VStack(spacing: 0) {
@@ -377,37 +259,30 @@ struct ExerciseCardIsland: View {
                     // Top row: Exercise name + PR badge
                     HStack(alignment: .center, spacing: 6) {
                         Text(exerciseName)
-                            .scaledFont(size: 15, weight: .semibold)
-                            .foregroundColor(categoryColor)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(categoryTextColor)
                             .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                        
+
                         if isPR {
-                            Text("PR")
-                                .scaledFont(size: 10, weight: .bold)
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 5)
+                            Label("PR", systemImage: "trophy.fill")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(
-                                    LinearGradient(
-                                        colors: [Color(hex: "f59e0b"), Color(hex: "ea580c")],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .clipShape(Capsule())
+                                .background(.quaternary, in: Capsule())
+                                .accessibilityLabel("Personal record")
                         }
                     }
-                    
+
                     // Bottom row: Weight + percent on left, chart on right
                     HStack(alignment: .center, spacing: 16) {
                         // Weight and percent gain
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(appViewModel.weightUnit.format(weight))
-                                .scaledFont(size: 24, weight: .bold, design: .rounded)
+                                .font(.system(.title, design: .rounded, weight: .bold))
                                 .foregroundColor(.primary)
                             Text(appViewModel.weightUnit.symbol)
-                                .scaledFont(size: 13, weight: .medium)
+                                .font(.footnote.weight(.medium))
                                 .foregroundColor(.secondary)
                             
                             if let gain = percentGain, gain != 0 {
@@ -415,9 +290,12 @@ struct ExerciseCardIsland: View {
                                     Image(systemName: gain > 0 ? "arrow.up.right" : "arrow.down.right")
                                         .font(.system(size: 9, weight: .semibold))
                                     Text("\(abs(gain).formatted())%")
-                                        .scaledFont(size: 12, weight: .semibold)
+                                        .font(.caption.weight(.semibold))
                                 }
-                                .foregroundColor(gain > 0 ? .positiveGain : .negativeGain)
+                                .foregroundStyle(gain > 0 ? Color.positiveGain : Color.negativeGain)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background((gain > 0 ? Color.positiveGain : Color.negativeGain).opacity(0.14), in: Capsule())
                                 .padding(.leading, 4)
                             }
                         }
@@ -425,140 +303,16 @@ struct ExerciseCardIsland: View {
                         Spacer()
                         
                         // Mini Chart on right side of info container
-                        if let chartData = miniChartData, chartData.count > 1 {
+                        // A flat line says nothing, so only draw it when the weight actually moved
+                        if let chartData = miniChartData, chartData.count > 1, Set(chartData).count > 1 {
                             MiniProgressChart(data: chartData, color: categoryColor)
                                 .frame(width: 80, height: 32)
                         }
                     }
                 }
-                
-                Spacer(minLength: 8)
-                
-                // Chevron centered vertically matching Add Exercise Menu
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(categoryColor.opacity(0.6))
             }
             .padding(.vertical, 14)
             .padding(.horizontal, 16)
-            .contentShape(Rectangle())
-            
-            Divider()
-                .padding(.leading, 16)
-        }
-    }
-}
-
-// MARK: - Health Metric Card Island (for mega island container)
-struct HealthMetricCardIsland: View {
-    let type: HealthMetricType
-    let value: Double
-    var subtitle: String? = nil
-    
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                // Icon
-                Image(systemName: type.icon)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(Color(hex: type.color))
-                    .frame(width: 36, height: 36)
-                    .background(
-                        Circle()
-                            .fill(Color(hex: type.color).opacity(0.15))
-                    )
-                
-                // Label and value
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(type.label)
-                        .scaledFont(size: 13, weight: .medium)
-                        .foregroundColor(.secondary)
-                    
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(type.format(value: value))
-                            .scaledFont(size: 20, weight: .bold, design: .rounded)
-                            .foregroundColor(.primary)
-                        
-                        Text(type.unit)
-                            .scaledFont(size: 12, weight: .medium)
-                            .foregroundColor(.secondary)
-                    }
-                }
-                
-                Spacer()
-                
-                if let subtitle = subtitle {
-                    Text(subtitle)
-                        .scaledFont(size: 12, weight: .medium)
-                        .foregroundColor(.secondary)
-                }
-                
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(Color(hex: type.color).opacity(0.4))
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .contentShape(Rectangle())
-            
-            Divider()
-                .padding(.leading, 16)
-        }
-    }
-}
-
-// MARK: - Workout Row Island (for mega island container)
-struct WorkoutRowIsland: View {
-    let workout: WorkoutSummary
-    
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                // Activity icon
-                Image(systemName: workout.activityIcon)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(Color(hex: workout.activityColor))
-                    .frame(width: 36, height: 36)
-                    .background(
-                        Circle()
-                            .fill(Color(hex: workout.activityColor).opacity(0.15))
-                    )
-                
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(workout.activityName)
-                        .scaledFont(size: 14, weight: .semibold)
-                        .foregroundColor(.primary)
-                    
-                    HStack(spacing: 8) {
-                        if workout.duration > 0 {
-                            Label("\(Int(workout.duration / 60)) min", systemImage: "clock")
-                                .scaledFont(size: 12, weight: .medium)
-                                .foregroundColor(.secondary)
-                        }
-                        
-                        if workout.calories > 0 {
-                            Label("\(Int(workout.calories)) cal", systemImage: "flame")
-                                .scaledFont(size: 12, weight: .medium)
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                }
-                
-                Spacer()
-                
-                // Time
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(workout.startDate, format: .dateTime.hour().minute())
-                        .scaledFont(size: 12, weight: .medium)
-                        .foregroundColor(.secondary)
-                    
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(Color(hex: workout.activityColor).opacity(0.4))
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
             .contentShape(Rectangle())
             
             Divider()
@@ -568,8 +322,7 @@ struct WorkoutRowIsland: View {
 }
 
 // MARK: - Inline Search Field
-/// Glass search capsule for pages that hide the navigation bar (Home, History), where the
-/// system `.searchable` field has nowhere to live. Focuses itself when it appears.
+/// A search capsule that appears when search starts and goes away with Cancel. Focuses itself on appear.
 struct InlineSearchField: View {
     @Binding var text: String
     let prompt: String
@@ -578,35 +331,39 @@ struct InlineSearchField: View {
     @FocusState private var isFocused: Bool
     
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            
-            TextField(prompt, text: $text)
-                .focused($isFocused)
-                .submitLabel(.search)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            
-            if !text.isEmpty {
-                Button {
-                    text = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                
+                TextField(prompt, text: $text)
+                    .focused($isFocused)
+                    .submitLabel(.search)
+                    .onSubmit { isFocused = false }
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                
+                if !text.isEmpty {
+                    Button {
+                        text = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .glassEffect(.regular, in: .capsule)
             
             Button("Cancel", action: onClose)
-                .font(.subheadline)
-                .foregroundColor(.brandColor)
+                .foregroundStyle(Color.brandColor)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .glassEffect(.regular, in: .capsule)
-        .onAppear { isFocused = true }
+        .task {
+            await Task.yield()
+            isFocused = true
+        }
     }
 }

@@ -49,85 +49,74 @@ extension Color {
     static let brandColor = Color(hex: "FF6B35")  // Vibrant Coral-Orange (Vibrant Accent)
     static let brandColorDark = Color(hex: "E84A23")  // Deep Coral
     
-    // MARK: - Category Colors (matching PWA)
-    // Arms - Blue
-    static let categoryArms = Color(hex: "3b82f6")
-    // Back - Emerald Green
-    static let categoryBack = Color(hex: "10b981")
-    // Chest - Yellow/Amber
-    static let categoryChest = Color(hex: "f59e0b")
-    // Core - Red
-    static let categoryCore = Color(hex: "ef4444")
-    // Legs - Purple
-    static let categoryLegs = Color(hex: "8b5cf6")
-    // Shoulders - Pink
-    static let categoryShoulders = Color(hex: "ec4899")
-    
-    // Category color array for indexed access
-    static let categoryColors: [Color] = [
-        .categoryArms,      // 0 - Arms
-        .categoryBack,      // 1 - Back
-        .categoryChest,     // 2 - Chest
-        .categoryCore,      // 3 - Core
-        .categoryLegs,      // 4 - Legs
-        .categoryShoulders  // 5 - Shoulders
-    ]
-    
-    static func categoryColor(for index: Int) -> Color {
-        return categoryColors[index % categoryColors.count]
+    // MARK: - Category Colors
+    // Each category has three roles, because one hex can't do all jobs:
+    //   fill   - lines, dots, washes, chip tints (the identity colour, same in light and dark)
+    //   text   - names/labels on a card; adapts so it stays readable (>= 4.5:1) in both modes
+    //   solid  - background behind white button labels (the light-mode text shade)
+    // Hues match the PWA. Categories with unknown names get a stable colour from `categoryFallbacks`.
+    struct CategoryPalette {
+        let fill: Color
+        let text: Color
+        let solid: Color
+        
+        init(fill: String, lightText: String, darkText: String) {
+            self.fill = Color(hex: fill)
+            self.text = Color.dynamic(light: lightText, dark: darkText)
+            self.solid = Color(hex: lightText)
+        }
     }
     
-    // MARK: - Exercise Colors (for multi-line category charts)
-    // A separate color palette for exercises within a category
-    static let exerciseColors: [Color] = [
-        Color(hex: "34C759"), // Green
-        Color(hex: "5AC8FA"), // Light Blue
-        Color(hex: "FF9500"), // Orange
-        Color(hex: "FF2D55"), // Pink
-        Color(hex: "AF52DE"), // Purple
-        Color(hex: "00C7BE"), // Cyan
-        Color(hex: "FF6B35"), // Coral
-        Color(hex: "4ECDC4"), // Teal
-        Color(hex: "FFD93D"), // Yellow
-        Color(hex: "6C5CE7"), // Indigo
+    private static let categoryPalettes: [String: CategoryPalette] = [
+        "arms":      CategoryPalette(fill: "3B82F6", lightText: "196CF4", darkText: "3B82F6"),  // blue
+        "back":      CategoryPalette(fill: "10B981", lightText: "0C855D", darkText: "10B981"),  // emerald
+        "chest":     CategoryPalette(fill: "F59E0B", lightText: "A36907", darkText: "F59E0B"),  // amber
+        "core":      CategoryPalette(fill: "EF4444", lightText: "E71414", darkText: "EF4949"),  // red
+        "legs":      CategoryPalette(fill: "8B5CF6", lightText: "8452F5", darkText: "956AF7"),  // violet
+        "shoulders": CategoryPalette(fill: "EC4899", lightText: "E0177A", darkText: "EC4899"),  // pink
     ]
     
-    static func exerciseColor(for index: Int) -> Color {
-        return exerciseColors[index % exerciseColors.count]
+    /// For categories added later: distinct from the six above and from the brand orange.
+    private static let categoryFallbacks: [CategoryPalette] = [
+        CategoryPalette(fill: "06B6D4", lightText: "047F94", darkText: "06B6D4"),  // cyan
+        CategoryPalette(fill: "84CC16", lightText: "53800E", darkText: "84CC16"),  // lime
+        CategoryPalette(fill: "14B8A6", lightText: "0E8376", darkText: "14B8A6"),  // teal
+        CategoryPalette(fill: "A16207", lightText: "A16207", darkText: "BE7408"),  // brown
+        CategoryPalette(fill: "64748B", lightText: "64748B", darkText: "78879E"),  // slate
+        CategoryPalette(fill: "6366F1", lightText: "5E61F1", darkText: "7678F3"),  // indigo
+    ]
+    
+    /// A colour that switches with light/dark mode.
+    static func dynamic(light: String, dark: String) -> Color {
+        Color(UIColor { traits in
+            UIColor(Color(hex: traits.userInterfaceStyle == .dark ? dark : light))
+        })
     }
+    
+    /// Stable palette for a category name. Known names keep their fixed colours; any other name
+    /// maps deterministically into the fallbacks, so it never silently reuses "Arms" or the brand.
+    static func categoryPalette(named name: String) -> CategoryPalette {
+        let key = name.lowercased()
+        if let known = categoryPalettes[key] { return known }
+        let hash = key.unicodeScalars.reduce(5381) { ($0 &* 33) &+ Int($1.value) }
+        return categoryFallbacks[abs(hash) % categoryFallbacks.count]
+    }
+    
+    static func categoryColor(named name: String) -> Color { categoryPalette(named: name).fill }
     
     // MARK: - Semantic Colors
-    static let positiveGain = Color(hex: "14b8a6") // Teal for gains
-    static let negativeGain = Color(hex: "ef4444") // Red for losses
+    // System colours adapt to light/dark. Always paired with an arrow or sign, never colour alone.
+    static let positiveGain = Color(UIColor.systemGreen)
+    static let negativeGain = Color(UIColor.systemRed)
     
     // MARK: - Surfaces
     /// Card surface shared by every page (white in light mode, elevated gray in dark).
     static let cardSurface = Color(UIColor.secondarySystemGroupedBackground)
     static let cardStroke = Color(UIColor.separator).opacity(0.3)
     
-    // MARK: - Health / Activity Colors
-    static let ringMove = Color(hex: "FF2D55")       // Move ring, heart, activity accent
-    static let ringExercise = Color(hex: "34C759")   // Exercise ring, cardio green
-    static let ringStand = Color(hex: "00C7BE")      // Stand ring
-    static let activityGreen = ringExercise
-    static let healthRed = ringMove
-    
-    // MARK: - Category Colour by Name
-    /// Stable colour for a category name. Known names keep their fixed colour; any new
-    /// category gets a deterministic colour from the palette instead of silently reusing "Arms".
-    static func categoryColor(named name: String) -> Color {
-        switch name.lowercased() {
-        case "arms": return .categoryArms
-        case "back": return .categoryBack
-        case "chest": return .categoryChest
-        case "core": return .categoryCore
-        case "legs": return .categoryLegs
-        case "shoulders": return .categoryShoulders
-        default:
-            let hash = name.lowercased().unicodeScalars.reduce(5381) { ($0 &* 33) &+ Int($1.value) }
-            return categoryColors[abs(hash) % categoryColors.count]
-        }
-    }
+    // MARK: - Apple Health
+    /// Tint for imported Apple Health workouts in History (distinct from category colours).
+    static let healthWorkout = Color(hex: "34C759")
 }
 
 // MARK: - Gradient Extensions
@@ -141,7 +130,26 @@ extension LinearGradient {
 
 // MARK: - View Extensions
 extension View {
-    /// Apply dynamic theme background adaptive to light/dark mode for any color
+    /// The app's flat page background. Pairs with `appCard` (a grouped surface on a grouped
+    /// background), so every screen reads the same and colour is reserved for data.
+    func appBackground() -> some View {
+        self.background(Color(UIColor.systemGroupedBackground).ignoresSafeArea())
+    }
+
+    /// Grouped page background, washed with a category colour when one is given. Colour here means
+    /// "this is Arms/Legs/..."; with no category it stays flat. Used by every category-tinted screen
+    /// so Home, the log forms and exercise pages share one look.
+    func categoryBackground(_ categoryColor: Color?) -> some View {
+        self.background {
+            ZStack {
+                Color(UIColor.systemGroupedBackground)
+                if let categoryColor { categoryColor.opacity(0.08) }
+            }
+            .ignoresSafeArea()
+        }
+    }
+    
+    /// Tinted page wash. Only for brand moments (splash, sign-in); app screens use `appBackground()`.
     func themeBackground(_ themeColor: Color, opacity: Double = 0.08) -> some View {
         self.background(
             ZStack {
@@ -181,37 +189,14 @@ extension View {
                     )
             )
     }
-    
-    /// Category tinted card (kept as a readable alias of `appCard(tint:)`).
-    func categoryCard(color: Color, cornerRadius: CGFloat = Radius.lg) -> some View {
-        appCard(cornerRadius: cornerRadius, tint: color)
-    }
-    
-    /// Apply floating shadow
-    func floatingShadow(color: Color = .black.opacity(0.1), radius: CGFloat = 12, y: CGFloat = 4) -> some View {
-        self.shadow(color: color, radius: radius, x: 0, y: y)
-    }
 }
 
 // MARK: - Font Extensions
-private enum BrandFont {
-    static let name = "Tiempos Text"
-    /// Checked once; `UIFont(name:size:)` is too slow to call on every body pass.
-    static let isAvailable = UIFont(name: name, size: 12) != nil
-}
-
 extension Font {
-    /// Brand display title font for page-level headers (e.g. 34pt).
-    /// Uses Tiempos Text when available for a distinctive editorial feel,
-    /// falls back to system bold otherwise.
+    /// Page-level titles (e.g. 34pt): Apple's built-in serif (New York), which gives the
+    /// editorial feel without bundling or licensing a font.
     static func brandTitle(size: CGFloat) -> Font {
-        BrandFont.isAvailable ? .custom(BrandFont.name, size: size) : .system(size: size, weight: .bold)
-    }
-    
-    /// Brand heading font for section-level headers (e.g. 20-28pt).
-    /// Uses Tiempos Text when available, falls back to system semibold.
-    static func brandHeading(size: CGFloat) -> Font {
-        BrandFont.isAvailable ? .custom(BrandFont.name, size: size) : .system(size: size, weight: .semibold)
+        .system(size: size, weight: .bold, design: .serif)
     }
 }
 
@@ -239,6 +224,14 @@ extension Date {
         } else {
             return formatted(.dateTime.month(.abbreviated).day().year())
         }
+    }
+    
+    /// Chart axis label: "Nov 1", with the year added once the date isn't in the current year
+    /// ("May 1 ’25"), so a long chart never leaves you guessing which May.
+    func chartAxisLabel(calendar: Calendar = .current, now: Date = .now) -> String {
+        let base = formatted(.dateTime.month(.abbreviated).day())
+        guard !calendar.isDate(self, equalTo: now, toGranularity: .year) else { return base }
+        return base + " ’" + formatted(.dateTime.year(.twoDigits))
     }
     
     /// Locale-aware time (12h or 24h depending on the user's settings).
@@ -270,6 +263,16 @@ extension Bundle {
 
 // MARK: - Calendar
 extension Calendar {
+    /// January 1sts that fall after `start` and no later than `end`: where a chart crosses into a new year.
+    func yearStarts(after start: Date, through end: Date) -> [Date] {
+        guard start < end else { return [] }
+        let first = component(.year, from: start) + 1
+        let last = component(.year, from: end)
+        guard first <= last else { return [] }
+        return (first...last).compactMap { date(from: DateComponents(year: $0, month: 1, day: 1)) }
+            .filter { $0 > start && $0 <= end }
+    }
+
     /// Days for a month grid: `nil` entries pad the leading/trailing partial weeks so the
     /// result is always a multiple of 7 and starts on the user's first weekday.
     func monthGrid(for month: Date) -> [Date?] {
@@ -291,48 +294,5 @@ extension Calendar {
             days.append(nil)
         }
         return days
-    }
-}
-
-// MARK: - Dynamic Type
-/// Drop-in replacement for `.font(.system(size:weight:design:))` that scales with the user's
-/// text-size setting. At the default size it renders exactly like the fixed font, so existing
-/// layouts are unchanged; it only grows/shrinks when the user changes Dynamic Type.
-private struct ScaledFontModifier: ViewModifier {
-    @ScaledMetric private var scaledSize: CGFloat
-    private let weight: Font.Weight
-    private let design: Font.Design
-    
-    init(size: CGFloat, weight: Font.Weight, design: Font.Design) {
-        _scaledSize = ScaledMetric(wrappedValue: size, relativeTo: Self.textStyle(for: size))
-        self.weight = weight
-        self.design = design
-    }
-    
-    /// Scale along the curve of the nearest system text style, so a 12pt caption grows like a
-    /// caption and a 28pt number grows like a title.
-    private static func textStyle(for size: CGFloat) -> Font.TextStyle {
-        switch size {
-        case ..<11.5: return .caption2
-        case ..<12.5: return .caption
-        case ..<13.5: return .footnote
-        case ..<15.5: return .subheadline
-        case ..<16.5: return .callout
-        case ..<18.5: return .body
-        case ..<20.5: return .title3
-        case ..<23.5: return .title2
-        case ..<30: return .title
-        default: return .largeTitle
-        }
-    }
-    
-    func body(content: Content) -> some View {
-        content.font(.system(size: scaledSize, weight: weight, design: design))
-    }
-}
-
-extension View {
-    func scaledFont(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
-        modifier(ScaledFontModifier(size: size, weight: weight, design: design))
     }
 }
