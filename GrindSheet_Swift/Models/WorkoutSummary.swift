@@ -19,7 +19,7 @@ struct WorkoutSummary: Identifiable {
         self.startDate = workout.startDate
         self.endDate = workout.endDate
         self.duration = workout.duration
-        self.calories = workout.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0
+        self.calories = workout.activeKilocalories
         self.distance = workout.totalDistance?.doubleValue(for: .meter())
     }
     
@@ -89,5 +89,20 @@ struct WorkoutSummary: Identifiable {
         case .mixedCardio: return "figure.mixed.cardio"
         default: return "figure.mixed.cardio"
         }
+    }
+}
+
+extension HKWorkout {
+    /// Active energy for the workout, in kilocalories.
+    ///
+    /// Uses the statistics HealthKit builds from the workout's samples (what Apple Watch and current
+    /// apps write). Older workouts saved with just a stored total have no statistics, so those fall
+    /// back to the stored total. That one deprecated read is deliberate: dropping it would zero out
+    /// the calories (and change the training load) for those workouts.
+    var activeKilocalories: Double {
+        if let energy = statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity() {
+            return energy.doubleValue(for: .kilocalorie())
+        }
+        return totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0
     }
 }

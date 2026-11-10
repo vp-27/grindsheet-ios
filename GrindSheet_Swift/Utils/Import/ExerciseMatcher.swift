@@ -77,7 +77,7 @@ enum ExerciseMatcher {
             .map(String.init)
             .flatMap { aliases[$0] ?? [$0] }
             .filter { !stopWords.contains($0) }
-            .map(singular)
+            .map { singular($0) }
     }
     
     private static func singular(_ word: String) -> String {

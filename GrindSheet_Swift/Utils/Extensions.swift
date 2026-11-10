@@ -121,7 +121,7 @@ extension Color {
 
 // MARK: - Gradient Extensions
 extension LinearGradient {
-    static let brandGradient = LinearGradient(
+    @MainActor static let brandGradient = LinearGradient(
         colors: [.brandColor, .brandColorDark],
         startPoint: .topLeading,
         endPoint: .bottomTrailing

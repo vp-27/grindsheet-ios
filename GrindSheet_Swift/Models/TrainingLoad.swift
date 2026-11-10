@@ -147,7 +147,7 @@ struct TrainingLoadData {
             return cardioWorkouts.reduce(0) { total, workout in
                 let minutes = workout.duration / 60
                 guard minutes > 0 else { return total }
-                let calories = workout.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0
+                let calories = workout.activeKilocalories
                 
                 let intensity: Double
                 if calories > 0 {
@@ -195,7 +195,7 @@ struct TrainingLoadData {
             let watchBonus = exclusiveWatchWorkouts.reduce(0.0) { total, workout in
                 let minutes = workout.duration / 60
                 guard minutes > 0 else { return total }
-                let calories = workout.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0
+                let calories = workout.activeKilocalories
                 
                 let intensity: Double
                 if calories > 0 {
