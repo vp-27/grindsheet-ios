@@ -29,6 +29,16 @@ The app is currently configured for an existing Supabase project in `GrindSheet_
 
 HealthKit availability and permissions depend on the device and user settings. Testing HealthKit behavior on a physical device may be necessary.
 
+## Automated checks
+
+On macOS with Xcode and an installed iOS 26.1+ iPhone simulator:
+
+```bash
+bash scripts/test_macos.sh
+```
+
+The GitHub Actions [iOS CI](.github/workflows/ios-ci.yml) workflow builds the app and runs the Swift unit test target on pull requests and pushes to `main`. The tests cover parsing, weight conversion, workout recommendations, chart selection and timeframe behavior. They do not use live Supabase credentials or exercise HealthKit permissions; device and backend integration checks are separate. The template UI tests are excluded from CI.
+
 ## Key files
 
 - [`GrindSheet_Swift/Views/`](GrindSheet_Swift/Views) — native screens and UI
@@ -39,6 +49,6 @@ HealthKit availability and permissions depend on the device and user settings. T
 
 ## Security and development status
 
-The Supabase **anon** key is a client-side key, not a service-role secret. Protecting users' logs depends on correctly configured Supabase **Row Level Security** policies. Database policies have not been verified by this repository-only review.
+The Supabase **anon** key is a client-side key, not a service-role secret. Protecting users' logs depends on correctly configured Supabase **Row Level Security** policies. The existing deployment was hardened and tested for account isolation on December 29, 2026: workout logs are owner-scoped and client catalog deletion is blocked to protect existing workout history. Shared catalog reads require authentication. For independent deployments, configure equivalent RLS before using real data.
 
-This is a personal project under active development. Automated coverage is preliminary: the unit test target includes basic weight-conversion and workout-parser checks, while the UI tests remain largely template tests. The native application has not been built or exercised as part of this GitHub documentation pass.
+This is a personal project under active development. Automated coverage is preliminary: the unit test target includes basic weight-conversion and workout-parser checks, while the UI tests remain largely template tests. The owner has manually tested the app after the RLS changes. CI and real-device HealthKit testing are separate release checks.
